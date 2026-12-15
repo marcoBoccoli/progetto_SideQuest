@@ -365,14 +365,14 @@ app.delete("/Admin/deleteMission", requireAuth, requireAdmin, async (req, res, n
 
 app.get("/Admin/getMissions", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.query?.missionId !== undefined ? req.query.missionId : 0;
-    const missionId = parseInt(id, 10);
-    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
+    const title=req.query?.title !== undefined ? req.query.title : "";
     let found;
-    if(missionId>0){
-      found = await Mission.findAll();
+    if(title==""){
+      found = await Mission.findAll({limit:10,offset: page*10});
     }else{
-      found = await Mission.findAll({ where: { id:missionId } });
+      found = await Mission.findAll({ where: { title:title },limit:10,offset: page*10 });
     }
     if (found.length===0) return res.status(404).json({ error: "utente/i inesistente/i" });
     res.json({found});
@@ -396,14 +396,16 @@ app.delete("/Admin/deleteAnswer", requireAuth, requireAdmin, async (req, res, ne
 
 app.get("/Admin/getAnswers", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.query?.answerId !== undefined ? req.query.answerId : 0;
-    const answerId = parseInt(id, 10);
-    if (!Number.isInteger(answerId)) return res.status(400).json({ error: "answerId non valido." });
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
+    const id=req.query?.missionId !== undefined ? req.query.missionId : 0;
+    const missionId = parseInt(id, 10);
+    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
     let found;
-    if(answerId>0){
-      found = await Answer.findAll();
+    if(missionId<=0){
+      found = await Answer.findAll({limit:10,offset: page*10});
     }else{
-      found = await Answer.findAll({ where: { id:answerId } });
+      found = await Answer.findAll({ where: { id:missionId },limit:10,offset: page*10 });
     }
     if (found.length===0) return res.status(404).json({ error: "risposta/e inesistente/i" });
     res.json({found});
@@ -427,14 +429,14 @@ app.delete("/Admin/deleteUser", requireAuth, requireAdmin, async (req, res, next
 
 app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.query?.userId !== undefined ? req.query.userId : 0;
-    const userId = parseInt(id, 10);
-    if (!Number.isInteger(userId)) return res.status(400).json({ error: "userId non valido." });
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);    
+    const username=req.query?.user !== undefined ? req.query.user : "";
     let found;
-    if(userId>0){
-      found = await User.findAll();
+    if(username==""){
+      found = await User.findAll({limit:10,offset: page*10});
     }else{
-      found = await User.findAll({ where: { id:userId } });
+      found = await User.findAll({ where: { username:username },limit:10,offset: page*10 });
     }
     if (found.length===0) return res.status(404).json({ error: "utente/i inesistente/i" });
     res.json({found});
