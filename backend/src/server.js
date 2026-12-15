@@ -1,22 +1,6 @@
-/*
- * Server di login con sessioni lato server, Sequelize e PostgreSQL.
- *
- * Installazione:
+/* Installazione:
  *   npm install express express-session sequelize pg pg-hstore \
  *               connect-session-sequelize bcryptjs helmet express-rate-limit
- *
- * Variabili d'ambiente:
- *   DATABASE_URL    es. postgres://utente:password@localhost:5432/mio_db
- *   SESSION_SECRET  stringa casuale di almeno 32 caratteri
- *   DB_SSL=true     (opzionale) per database ospitati che richiedono SSL
- *   PORT            (opzionale, default 3000)
- *
- * Avvio:
- *   DATABASE_URL="postgres://..." SESSION_SECRET="..." node server-session-pg.js
- *
- * Note:
- * - All'avvio `sequelize.sync()` crea le tabelle "Users" e "Sessions" se mancano.
- *   Va bene in sviluppo; in produzione usa le migrazioni (sequelize-cli).///////
  */
 'use strict'
 import express from "express";
@@ -175,8 +159,6 @@ app.use(
 // ---------- Utilità ----------
 // Hash fittizio per rendere simile il tempo di risposta quando l'utente non esiste
 const DUMMY_HASH = bcrypt.hashSync("password-fittizia", 12);
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;//controllo client-side
 
 /*controlla che email e password siano stringhe (e metter email a lowercase)
 controlla che siano nel limite di 254 caratteri per 
@@ -459,7 +441,7 @@ app.post("/login", authLimiter, async (req, res, next) => {
     const { username, password, birthDate, residence, favourite, error } = validateCredentials(req.body);
     if (error) return res.status(400).json({ error });
 
-    const user = await User.findOne({ where: { username }});
+    const user = await User.findOne({ where: { username },exclude: ['role','passwordHash','createdAt','updatedAt']});
     if(user.role=="admin"){/*reindirizzare l'admin*/}
     const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
@@ -473,7 +455,29 @@ app.post("/login", authLimiter, async (req, res, next) => {
     next(err);
   }
 });
-//vedere se richiede requireAuth
+
+app.get("/search",authLimiter, async (req, res, next) =>{
+  try{
+    let found;
+    const wantedCat=req.query?.wantedCat !== undefined ? req.query.wantedCat : throwError("wantedCat is not defined");
+    const cat = parseInt(wantedCat);
+    if(!Number.isInteger(cat) || cat >= categorie.length){return res.status(400).json({ error: "categoria inesistente." });}
+    if(cat<0){
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']}})///aggiungere paginazione
+    }else{
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat]}});
+    }
+    for(let i=0;i<found.length;i++){
+      if (found[i].conditions?.codeword) {
+        found[i].conditions = { ...found[i].conditions, codeword: true };   // il client sa che serve, non qual è
+      }
+    }
+    return res.status(200).json({ missions:found });
+  }catch(err){
+    next(err);
+  }
+});
+
 app.post("/logout", requireAuth, async (req, res, next) => {
   try {
     await destroySession(req); // elimina la riga dalla tabella Sessions
@@ -698,7 +702,7 @@ app.get("/AreaPersonale/missioniCreate/:missionId/:answerId", requireAuth, async
     next(err);
   }
 });*/
-
+//vedere come servire l'immagine
 app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res, next) => {
   try {
     const missionId = parseInt(req.params.missionId, 10);
@@ -806,6 +810,17 @@ app.get("/AreaPersonale/getMission", requireAuth, async (req, res, next) => {
     const missionId=parseInt(req.query?.missionId, 10)
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
     const found=await Mission.findByPk(missionId);
+    if(found.creator!=req.user.id)return res.status(400).json({ error: "missione non valida." });{}
+    if (!found) return res.status(404).json({ error: "missione non trovata." });
+    return res.status(200).json(found);
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get("/AreaPersonale/getInfo", requireAuth, async (req, res, next) => {
+   try {
+    const found=await User.findByPk(req.user.id,{attributes: {exclude: ['role','passwordHash','createdAt','updatedAt']}});
     if(found.creator!=req.user.id)return res.status(400).json({ error: "missione non valida." });{}
     if (!found) return res.status(404).json({ error: "missione non trovata." });
     return res.status(200).json(found);

@@ -115,8 +115,6 @@ Content-Type: application/json
 POST {{base}}/logout
 ```
 
-(il ruolo di "admin" deve essere dato direttamente tramite comando o usando PGadmin in quanto permettere di farlo da client sarebbe un 
-rischio per la sicurezza:)
 ```bash
 psql -U postgres -d SideQuest -c "UPDATE \"Users\" SET role = 'admin' WHERE username = 'admin';"
 ```
@@ -269,31 +267,33 @@ Per vedere il risultato accedi come `giulia` e leggi le sue notifiche con la ste
 ## API principali
 
 Tutte le rotte accettano e restituiscono JSON, tranne l'invio della risposta (`multipart/form-data`). Le rotte con accesso "Login" richiedono il cookie di sessione `sid`, impostato da `/register` e `/login`.
-
+/AreaPersonale/getInfo
 | Metodo | Percorso | Accesso | Descrizione |
-| POST   | `/register`                                      | Pubblico | Registra un utente e avvia la sessione                |
-| POST   | `/login`                                         | Pubblico | Accesso con username e password                       |
-| POST   | `/logout`                                        | User     | Termina la sessione                                   |
-| GET    | `/Welcome`                                       | Login    | Dati dell'utente corrente /////                       |
-| GET    | `/Missioni/search?wantedCat=`                    | Login    | Missioni di altri utenti; `-1` per tutte le categorie |
-| POST   | `/Missions/createNew`                            | Login    | Crea una missione                                     |
-| PUT    | `/Missioni/accept`                               | Login    | Accetta una missione (`missionId`, `userword`)        |
-| DELETE | `/AreaPersonale/missioniAccettate/abandon`       | Login    | Abbandona una missione accettata                      |
-| GET    | `/AreaPersonale/missioniAccettate`               | Login    | Missioni accettate e relativi stati                   |
-| GET    | `/AreaPersonale/missioniCreate`                  | Login    | Missioni create dall'utente                           |
-| GET    | `/AreaPersonale/missioniCreate/:missionId`       | Login    | Risposte ricevute per una propria missione            |
-| GET    | `/AreaPersonale/getMission?missionId=`           | Login    | Dettaglio di una propria missione                     |
-| PUT    | `/AreaPersonale/modifyMission`                   | Login    | Modifica le informazioni di una propria missione      |
-| POST   | `/AreaPersonale/sendAnswer/:missionId`           | Login    | Invia una risposta (campi `image` e `text`)           |
-| PUT    | `/AreaPersonale/missioniCreate/:answerId/accept` | Login    | Approva una risposta e assegna i punti                |
-| PUT    | `/AreaPersonale/missioniCreate/:answerId/reject` | Login    | Rifiuta una risposta                                  |
-| PUT    | `/AreaPersonale/changeInfo`                      | Login    | Modifica i dati del proprio profilo                   |
-| GET    | `/AreaPersonale/getNotif?page=`                  | Login    | 50 notifiche con paginazione                          |
-| DELETE | `/AreaPersonale/deleteNotif?notifId=`            | Login    | Elimina una notifica                                  |
-| DELETE | `/Admin/mission?missionId=`                      | Admin    | Elimina una missione                                  |
-| DELETE | `/Admin/answer?answerId=`                        | Admin    | Elimina una risposta                                  |
-| DELETE | `/Admin/user?userId=`                            | Admin    | Elimina un utente                                     |
-| POST   | `/Admin/notifyUser`                              | Admin    | Invia una notifica (`userId`, `message`)              |
+| POST   | `/register`                                      | Pubblico | Registra un utente e avvia la sessione                    |
+| POST   | `/login`                                         | Pubblico | Accesso con username e password                           |
+| GET    | `/search?wantedCat=`                             | Pubblico | Missioni di tutti gli utenti; `-1` per tutte le categorie |
+| POST   | `/logout`                                        | Login    | Termina la sessione                                       |
+| GET    | `/Welcome`                                       | Login    | Dati dell'utente corrente /////                           |
+| GET    | `/Missioni/search?wantedCat=`                    | Login    | Missioni di altri utenti; `-1` per tutte le categorie     |
+| POST   | `/Missions/createNew`                            | Login    | Crea una missione                                         |
+| PUT    | `/Missioni/accept`                               | Login    | Accetta una missione (`missionId`, `userword`)            |
+| DELETE | `/AreaPersonale/missioniAccettate/abandon`       | Login    | Abbandona una missione accettata                          |
+| GET    | `/AreaPersonale/missioniAccettate`               | Login    | Missioni accettate e relativi stati                       |
+| GET    | `/AreaPersonale/missioniCreate`                  | Login    | Missioni create dall'utente                               |
+| GET    | `/AreaPersonale/missioniCreate/:missionId`       | Login    | Risposte ricevute per una propria missione                |
+| GET    | `/AreaPersonale/getMission?missionId=`           | Login    | Dettaglio di una propria missione                         |
+| GET    | `/AreaPersonale/getInfo`                         | Login    | informazioni personali dell'utente                        |
+| PUT    | `/AreaPersonale/modifyMission`                   | Login    | Modifica le informazioni di una propria missione          |
+| POST   | `/AreaPersonale/sendAnswer/:missionId`           | Login    | Invia una risposta (campi `image` e `text`)               |
+| PUT    | `/AreaPersonale/missioniCreate/:answerId/accept` | Login    | Approva una risposta e assegna i punti                    |
+| PUT    | `/AreaPersonale/missioniCreate/:answerId/reject` | Login    | Rifiuta una risposta                                      |
+| PUT    | `/AreaPersonale/changeInfo`                      | Login    | Modifica i dati del proprio profilo                       |
+| GET    | `/AreaPersonale/getNotif?page=`                  | Login    | 50 notifiche con paginazione                              |
+| DELETE | `/AreaPersonale/deleteNotif?notifId=`            | Login    | Elimina una notifica                                      |
+| DELETE | `/Admin/mission?missionId=`                      | Admin    | Elimina una missione                                      |
+| DELETE | `/Admin/answer?answerId=`                        | Admin    | Elimina una risposta                                      |
+| DELETE | `/Admin/user?userId=`                            | Admin    | Elimina un utente                                         |
+| POST   | `/Admin/notifyUser`                              | Admin    | Invia una notifica (`userId`, `message`)                  |
 
 **Codici di risposta più comuni:** `200` e `201` successo, `400` dati non validi, `401` non autenticato, `403` permesso negato, `404` risorsa non trovata, `409` duplicato, `413` richiesta troppo grande, `429` troppi tentativi, `500` errore interno.
 

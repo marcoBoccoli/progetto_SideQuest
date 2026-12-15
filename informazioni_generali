@@ -1,7 +1,13 @@
 Identificativo gruppo: 2627_021
-componenti gruppo: Marco Michele Boccoli N86005051
-tipologia esame: esame integrato
+componenti gruppo: Marco Michele Boccoli (N86005051)
+tipologia esame: progetto integrato
 pacchetti assegnati: R01, R02, R03, R04, R05, R06
 tecnologie usate: Visual Studio Code, Github, Node.js, Express.js, express-rate-limit, express-session, 
                   bcryptjs, connect-session-sequelize, dotenv, multer, pg, pg-hstore, sequelize
-indicazioni delle API pricipali:
+indicazioni delle API pricipali: le chiamate sono divisibili in 3 gruppi:
+                                    le pubbliche: login, register e search; accedibili da tutti
+
+                                    quelle limitate agli utenti registrati non amministratori: che si dividono ulteriormente in quelle legate alla pagina di visualizzazione delle missioni e quelle legate all'area personale del sito
+
+                                    quelle limitate agli amministratori(admin): che possono cancellare missioni, risposte, rimuovere account se necessario e mandare delle notifiche agli utenti direttamente. Il ruolo di "admin" deve essere dato direttamente tramite comando o usando PGadmin in quanto permettere di farlo da client sarebbe un 
+                                    rischio per la sicurezza.
