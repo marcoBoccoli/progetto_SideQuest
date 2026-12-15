@@ -22,6 +22,7 @@
 import express from "express";
 import fs from "fs/promises";
 import bcrypt from "bcryptjs";
+import dotenv from "dotenv";
 import session from "express-session";
 //import cookieParser from "cookie-parser";
 import multer from "multer";
@@ -34,11 +35,11 @@ class ValidationError extends Error {}
 const categorie= ['Quiz','Cultura locale','Cibo','Fuori casa','Animali','Piante','Arte'];
 const ruoli = ["user", "admin"];
 const SequelizeStore = connectSequelizeStore(session.Store);
-
+dotenv.config();
 //gestire queste
-const PORT = process.env.PORT || 3000;
-const DATABASE_URL = "postgres://postgres:Bionicle008@localhost:5432/SideQuest";
-const SESSION_SECRET = "process.env.SESSION_SECRETdswidjoisjdinjdsnvujsdniujvnujinvsdujn";
+const PORT = process.env.P;
+const DATABASE_URL = process.env.DATABASE_URL;
+const SESSION_SECRET = process.env.SESSION_SECRET;
 const SESSION_TTL_MS = 60 * 60 * 1000; // 1 ora/////////
 const IS_PROD = process.env.NODE_ENV === "production";
 
