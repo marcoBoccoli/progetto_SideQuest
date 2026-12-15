@@ -23,9 +23,9 @@ import express from "express";
 import fs from "fs/promises";
 import bcrypt from "bcryptjs";
 import session from "express-session";
-import cookieParser from "cookie-parser";
+//import cookieParser from "cookie-parser";
 import multer from "multer";
-import rateLimit from "express-rate-limit";
+import {rateLimit} from "express-rate-limit";
 import { Sequelize,DataTypes, Op,QueryTypes  } from "sequelize";
 import connectSequelizeStore from "connect-session-sequelize";
 
