@@ -17,7 +17,7 @@ import connectSequelizeStore from "connect-session-sequelize";
 class ValidationError extends Error {}
 
 const categorie= ['Quiz','Cultura locale','Cibo','Fuori casa','Animali','Piante','Arte'];
-const ruoli = ["user", "admin"];
+const ruoli = ["User", "Admin"];
 const SequelizeStore = connectSequelizeStore(session.Store);
 dotenv.config();
 const PORT = process.env.PORT;
@@ -43,7 +43,7 @@ const sequelize = new Sequelize(DATABASE_URL, {
     process.env.DB_SSL === "true"
       ? { ssl: { require: true, rejectUnauthorized: false } }
       : {},
-});
+});//rendere il server compatibile con ssl
 
 const Notification = sequelize.define(
   "Notification",
@@ -123,7 +123,7 @@ const sessionStore = new SequelizeStore({
   db: sequelize,
   expiration: SESSION_TTL_MS,
   checkExpirationInterval: 15 * 60 * 1000, // pulizia delle sessioni scadute ogni 15 min
-});////////////
+});
 
 // ---------- App ----------
 const app = express();
@@ -266,14 +266,6 @@ async function abandon(userId,misToDelete,field){
   }else{
     return {error:"void"};
   }
-      /*const [, aggiornati] = await sequelize.query(
-          `UPDATE "Users"
-          SET accepted = accepted || jsonb_build_array(jsonb_build_object('missionId', CAST(:missionId AS INTEGER))),
-          stats = jsonb_set(stats, '{accepted}', to_jsonb(COALESCE((stats->>'accepted')::int, 0) + 1))
-          WHERE id = :userId
-          AND NOT accepted @> jsonb_build_array(jsonb_build_object('missionId', CAST(:missionId AS INTEGER)))`,
-        { replacements: { missionId, userId: req.user.id }, type: QueryTypes.UPDATE }
-      );*/
 }
 //le informazioni importanti arrivano non vuote, quelle sensibili arrivano criptate, le non importanti possono essere vuote, 
 //la correttezza degli input è affidata al frontend
@@ -358,7 +350,7 @@ function requireRole(...consentiti) {
   };
 }
 const requireAdmin = requireRole("admin");
-app.delete("/Admin/mission", requireAuth, requireAdmin, async (req, res, next) => {
+app.delete("/Admin/deleteMission", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("missionId is not defined");
     const missionId = parseInt(id, 10);
@@ -371,7 +363,25 @@ app.delete("/Admin/mission", requireAuth, requireAdmin, async (req, res, next) =
   }
 });
 
-app.delete("/Admin/answer", requireAuth, requireAdmin, async (req, res, next) => {
+app.get("/Admin/getMissions", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const id=req.query?.missionId !== undefined ? req.query.missionId : 0;
+    const missionId = parseInt(id, 10);
+    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    let found;
+    if(missionId>0){
+      found = await Mission.findAll();
+    }else{
+      found = await Mission.findAll({ where: { id:missionId } });
+    }
+    if (found.length===0) return res.status(404).json({ error: "utente/i inesistente/i" });
+    res.json({found});
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete("/Admin/deleteAnswer", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const id=req.query?.answerId !== undefined ? req.query.answerId : throwError("missionId is not defined");
     const answerId = parseInt(id, 10);
@@ -384,7 +394,25 @@ app.delete("/Admin/answer", requireAuth, requireAdmin, async (req, res, next) =>
   }
 });
 
-app.delete("/Admin/user", requireAuth, requireAdmin, async (req, res, next) => {
+app.get("/Admin/getAnswers", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const id=req.query?.answerId !== undefined ? req.query.answerId : 0;
+    const answerId = parseInt(id, 10);
+    if (!Number.isInteger(answerId)) return res.status(400).json({ error: "answerId non valido." });
+    let found;
+    if(answerId>0){
+      found = await Answer.findAll();
+    }else{
+      found = await Answer.findAll({ where: { id:answerId } });
+    }
+    if (found.length===0) return res.status(404).json({ error: "risposta/e inesistente/i" });
+    res.json({found});
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete("/Admin/deleteUser", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const id=req.query?.userId !== undefined ? req.query.userId : throwError("missionId is not defined");
     const userId = parseInt(id, 10);
@@ -392,6 +420,24 @@ app.delete("/Admin/user", requireAuth, requireAdmin, async (req, res, next) => {
     const eliminate = await User.destroy({ where: { id:userId } });
     if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
     res.json({ result: "done" });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const id=req.query?.userId !== undefined ? req.query.userId : 0;
+    const userId = parseInt(id, 10);
+    if (!Number.isInteger(userId)) return res.status(400).json({ error: "userId non valido." });
+    let found;
+    if(userId>0){
+      found = await User.findAll();
+    }else{
+      found = await User.findAll({ where: { id:userId } });
+    }
+    if (found.length===0) return res.status(404).json({ error: "utente/i inesistente/i" });
+    res.json({found});
   } catch (err) {
     next(err);
   }
@@ -414,7 +460,7 @@ app.post("/Admin/notifyUser", requireAuth, requireAdmin, async (req, res, next) 
 // ---------- Rotte ----------
 app.post("/register", authLimiter, async (req, res, next) => {
   try {
-    const { username, password, birthDate, residence, favourite, error } = validateCredentials(req.body);//rimuovere qundi error in quanto non serve come output da validate..
+    const { username, password, birthDate, residence, favourite, error } = validateCredentials(req.body);
     if (error) return res.status(400).json({ error });
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -455,17 +501,19 @@ app.post("/login", authLimiter, async (req, res, next) => {
     next(err);
   }
 });
-
+//reindirizzare l'admin
 app.get("/search",authLimiter, async (req, res, next) =>{
   try{
     let found;
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
     const wantedCat=req.query?.wantedCat !== undefined ? req.query.wantedCat : throwError("wantedCat is not defined");
     const cat = parseInt(wantedCat);
     if(!Number.isInteger(cat) || cat >= categorie.length){return res.status(400).json({ error: "categoria inesistente." });}
     if(cat<0){
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']}})///aggiungere paginazione
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},limit:10,offset: page*10})
     }else{
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat]}});
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat]},limit:10,offset: page*10});
     }
     for(let i=0;i<found.length;i++){
       if (found[i].conditions?.codeword) {
@@ -496,13 +544,15 @@ app.get("/Welcome", requireAuth, (req, res) => {
 app.get("/Missioni/search",requireAuth, async (req, res, next) =>{
   try{
     let found;
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
     const wantedCat=req.query?.wantedCat !== undefined ? req.query.wantedCat : throwError("wantedCat is not defined");
     const cat = parseInt(wantedCat);
     if(!Number.isInteger(cat) || cat >= categorie.length){return res.status(400).json({ error: "categoria inesistente." });}
     if(cat<0){
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{creator:{[Op.ne]:req.user.id}},})///aggiungere paginazione
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{creator:{[Op.ne]:req.user.id}},limit:10,offset: page*10});
     }else{
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat], creator:{[Op.ne]:req.user.id}}});
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat], creator:{[Op.ne]:req.user.id}},limit:10,offset: page*10});
     }
     for(let i=0;i<found.length;i++){
       if (found[i].conditions?.codeword) {
@@ -515,7 +565,6 @@ app.get("/Missioni/search",requireAuth, async (req, res, next) =>{
     next(err);
   }
 });
-
 // crea una nuova missione dati una serie di informazioni
 app.post("/Missions/createNew", requireAuth, async (req, res, next) => {
   try {
@@ -588,7 +637,7 @@ app.get("/AreaPersonale/getNotif", requireAuth, async (req, res, next) => {
   try{
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
     const page = parseInt(pagestr, 10);
-    const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:50,offset: page,});
+    const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:20,offset: page*20,});
     return res.json({found});
   }catch(err){
     next(err);
@@ -643,7 +692,7 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
     if (req.file) await fs.unlink(req.file.path).catch(() => {});
     next(err);
   }
-});
+});//sanitizzare il testo
 
 app.put("/AreaPersonale/missioniCreate/:answerId/accept", requireAuth, async (req, res, next) => {
   try{
@@ -724,8 +773,9 @@ app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res
 
 app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => {
   try{
-    const id = req.user.id;
-    const answer = await Mission.findAll({where:{creator:id}});
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
+    const answer = await Mission.findAll({where:{creator:req.user.id},limit:10,offset: page*10});
     if (answer.length===0) {
       return res.status(404).json({ error: "nessuna missione creata." });
     }
@@ -737,13 +787,14 @@ app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => 
 
 app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) => {
   try{
-    const id = req.user.id;
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
     const userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
     if (!userinfo) {return res.status(404).json({ error: "utente inesistente." });}
     if (userinfo.accepted.length===0) {return res.status(404).json({ error: "nessuna missione accettata." });}
     const ids = userinfo.accepted.map((el) => el.missionId);
     //calcolare tempo rimasto per le missioni a tempo
-    const rest=await Mission.findAll({where:{id:ids},attributes: {exclude: ['timed','conditions','destroyOnCompletion']}});
+    const rest=await Mission.findAll({where:{id:ids},attributes: {exclude: ['timed','conditions','destroyOnCompletion']},limit:10,offset: page*10});
     const states=userinfo.accepted.map((el) => el.status);
     if(rest.length==0){
       return res.status(404).json({ error: "nessuna missione accettata." });
