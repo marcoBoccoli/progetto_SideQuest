@@ -36,8 +36,7 @@ const categorie= ['Quiz','Cultura locale','Cibo','Fuori casa','Animali','Piante'
 const ruoli = ["user", "admin"];
 const SequelizeStore = connectSequelizeStore(session.Store);
 dotenv.config();
-//gestire queste
-const PORT = process.env.P;
+const PORT = process.env.PORT;
 const DATABASE_URL = process.env.DATABASE_URL;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const SESSION_TTL_MS = 60 * 60 * 1000; // 1 ora/////////
@@ -152,7 +151,7 @@ const upload = multer({
 // Necessario dietro a un reverse proxy per far funzionare i cookie "secure"
 if (IS_PROD) app.set("trust proxy", 1);
 
-//app.use(helmet());
+
 app.use(express.json({ limit: "20kb" }));//ricordati che questo limita il peso della richiesta
 
 app.use(
@@ -497,7 +496,7 @@ app.get("/Missioni/search",requireAuth, async (req, res, next) =>{
     const cat = parseInt(wantedCat);
     if(!Number.isInteger(cat) || cat >= categorie.length){return res.status(400).json({ error: "categoria inesistente." });}
     if(cat<0){
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{creator:{[Op.ne]:req.user.id}}})
+      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{creator:{[Op.ne]:req.user.id}},})///aggiungere paginazione
     }else{
       found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat], creator:{[Op.ne]:req.user.id}}});
     }
@@ -522,7 +521,7 @@ app.post("/Missions/createNew", requireAuth, async (req, res, next) => {
     if (error) return res.status(400).json({ error });
     
     await Mission.create({ title, description, points, category, objectives, timed, timeLimit, placeLat, placeLng, 
-      conditions, started:false, destroyOnCompletion,creator});//credo che creator debba sempre stare alla fine
+      conditions, destroyOnCompletion,creator});//credo che creator debba sempre stare alla fine
     await sendNotifToDB(creator,"Missione creata",0);  
     return res.status(201).json({ result:"done" });
     //JSON di postgress accetta array di json
@@ -583,7 +582,9 @@ app.delete("/AreaPersonale/deleteNotif", requireAuth, async (req, res, next) => 
 
 app.get("/AreaPersonale/getNotif", requireAuth, async (req, res, next) => {
   try{
-    const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:50,});
+    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
+    const page = parseInt(pagestr, 10);
+    const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:50,offset: page,});
     return res.json({found});
   }catch(err){
     next(err);

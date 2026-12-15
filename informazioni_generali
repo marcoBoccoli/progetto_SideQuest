@@ -1,0 +1,7 @@
+Identificativo gruppo: 2627_021
+componenti gruppo: Marco Michele Boccoli N86005051
+tipologia esame: esame integrato
+pacchetti assegnati: R01, R02, R03, R04, R05, R06
+tecnologie usate: Visual Studio Code, Github, Node.js, Express.js, express-rate-limit, express-session, 
+                  bcryptjs, connect-session-sequelize, dotenv, multer, pg, pg-hstore, sequelize
+indicazioni delle API pricipali:
