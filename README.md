@@ -145,7 +145,6 @@ Content-Type: application/json
   "placeLat": 40.85,
   "placeLng": 14.27,
   "conditions": {},
-  "destroyOnCompletion": false
 }
 
 ### Missione con parola in codice
@@ -163,7 +162,6 @@ Content-Type: application/json
   "placeLat": 40.84,
   "placeLng": 14.25,
   "conditions": { "codeword": "napoli","birthDate":"1999-01-08","when":"+","residence":"Terzigno","inside":true,"favourite":"3"},
-  "destroyOnCompletion": false
 }
 
 ### Esci
@@ -281,8 +279,9 @@ Tutte le rotte accettano e restituiscono JSON, tranne l'invio della risposta (`m
 | GET    | `/AreaPersonale/missioniAccettate?page=`         | Login    | Missioni accettate e relativi stati                              |
 | GET    | `/AreaPersonale/missioniCreate?page=`            | Login    | Missioni create dall'utente                                      |
 | GET    | `/AreaPersonale/missioniCreate/:missionId`       | Login    | Risposte ricevute per una propria missione                       |
-| GET    | `/AreaPersonale/getMission?missionId=`           | Login    | Dettaglio di una propria missione                                |
-| GET    | `/AreaPersonale/getInfo`                         | Login    | informazioni personali dell'utente                               |
+| GET    | `/AreaPersonale/getMission?missionId=&answer=`   | Login    | Dettaglio di una missione, può restituire la risposta associata  |
+| GET    | `/AreaPersonale/getInfo`                         | Login    | Informazioni personali dell'utente                               |
+| DELETE | `/AreaPersonale/deleteMission?missionId=`        | Login    | Cancella la missione con l'id dato                               |
 | PUT    | `/AreaPersonale/modifyMission`                   | Login    | Modifica le informazioni di una propria missione                 |
 | POST   | `/AreaPersonale/sendAnswer/:missionId`           | Login    | Invia una risposta (campi `image` e `text`)                      |
 | PUT    | `/AreaPersonale/missioniCreate/:answerId/accept` | Login    | Approva una risposta e assegna i punti                           |
@@ -293,9 +292,9 @@ Tutte le rotte accettano e restituiscono JSON, tranne l'invio della risposta (`m
 | DELETE | `/Admin/deleteMission?missionId=`                | Admin    | Elimina una missione                                             |
 | DELETE | `/Admin/deleteAnswer?answerId=`                  | Admin    | Elimina una risposta                                             |
 | DELETE | `/Admin/deleteUser?userId=`                      | Admin    | Elimina un utente                                                |
-| GET    | `/Admin/getMissions?title=&page=`                | Admin    | ritorna una lista di missioni o una missione dato un titolo      |
-| GET    | `/Admin/getAnswers?missionId=&page=`             | Admin    | Elimina una lista di risposte o una risposta dato id di missione |
-| GET    | `/Admin/getUsers?user=&page=`                    | Admin    | Elimina una lista di utenti o un utente dato un username         |
+| GET    | `/Admin/getMissions?title=&page=`                | Admin    | Ritorna una lista di missioni o una missione dato un titolo      |
+| GET    | `/Admin/getAnswers?missionId=&page=`             | Admin    | Ritorna una lista di risposte o una risposta dato id di missione |
+| GET    | `/Admin/getUsers?user=&page=`                    | Admin    | Ritorna una lista di utenti o un utente dato un username         |
 | POST   | `/Admin/notifyUser`                              | Admin    | Invia una notifica (`userId`, `message`)                         |
 
 **Codici di risposta più comuni:** `200` e `201` successo, `400` dati non validi, `401` non autenticato, `403` permesso negato, `404` risorsa non trovata, `409` duplicato, `413` richiesta troppo grande, `429` troppi tentativi, `500` errore interno.

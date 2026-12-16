@@ -8,19 +8,22 @@ import fs from "fs/promises";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import session from "express-session";
-//import cookieParser from "cookie-parser";
 import multer from "multer";
-import {rateLimit} from "express-rate-limit";
+import {rateLimit} from "express-rate-limit";/*
+import {throwError,abandon,startSession,destroySession,sendNotifToDB,ValidationError} from "./funzioni ausiliarie/varie.js"
+import {checkConditions} from "./funzioni ausiliarie/checkMissionConditions"
+import {requireAdmin,requireAuth} from "./funzioni ausiliarie/authentication"
+import {validateMissionInfo,validateCredentials} from "./funzioni ausiliarie/infoValidation"*/
 import { Sequelize,DataTypes, Op,QueryTypes  } from "sequelize";
 import connectSequelizeStore from "connect-session-sequelize";
 
-class ValidationError extends Error {}
+export class ValidationError extends Error {}
 
 const categorie= ['Quiz','Cultura locale','Cibo','Fuori casa','Animali','Piante','Arte'];
 const ruoli = ["User", "Admin"];
 const SequelizeStore = connectSequelizeStore(session.Store);
 dotenv.config();
-const PORT = process.env.PORT;
+const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const SESSION_TTL_MS = 60 * 60 * 1000; // 1 ora/////////
@@ -36,7 +39,7 @@ if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
 }
 
 // ---------- Database ----------
-const sequelize = new Sequelize(DATABASE_URL, {
+export const sequelize = new Sequelize(DATABASE_URL, {
   dialect: "postgres",
   logging: false, // mettere console.log per vedere le query SQL
   dialectOptions:
@@ -45,7 +48,7 @@ const sequelize = new Sequelize(DATABASE_URL, {
       : {},
 });//rendere il server compatibile con ssl
 
-const Notification = sequelize.define(
+export const Notification = sequelize.define(
   "Notification",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
@@ -55,7 +58,7 @@ const Notification = sequelize.define(
   { tableName: "Notifications" }
 );
 //tabella degli utenti
-const User = sequelize.define(
+export const User = sequelize.define(
   "User",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
@@ -71,12 +74,12 @@ const User = sequelize.define(
     accepted: { type: DataTypes.JSONB, allowNull: false,defaultValue:[]},
     stats:{ type: DataTypes.JSONB, allowNull: false,defaultValue:{completed:0,failed:0,accepted:0}},
     points: { type: DataTypes.INTEGER, allowNull: false,defaultValue:0 },
-    role: { type: DataTypes.ENUM(...ruoli), allowNull: false, defaultValue: "user" }
+    role: { type: DataTypes.ENUM(...ruoli), allowNull: false, defaultValue: "User" }
   },
   { tableName: "Users" }
 );
 //tabella delle missioni
-const Mission = sequelize.define(
+export const Mission = sequelize.define(
   "Mission",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
@@ -86,19 +89,19 @@ const Mission = sequelize.define(
     category: { type: DataTypes.ENUM({values: categorie}), allowNull: false },
     objectives: { type: DataTypes.JSON, allowNull: false },
     timed: { type: DataTypes.BOOLEAN, allowNull: false },
-    timeLimit: { type: DataTypes.DATE, allowNull: true },
+    timeLimit: { type: DataTypes.INTEGER, allowNull: true },
     placeLat: { type: DataTypes.FLOAT, allowNull: true },
     placeLng: { type: DataTypes.FLOAT, allowNull: true },
     conditions: { type: DataTypes.JSON, allowNull: true,defaultValue:{}},
-    destroyOnCompletion: { type: DataTypes.BOOLEAN, allowNull: false},
   },
   { tableName: "Missions" }
 );
 //tabella delle risposte
-const Answer = sequelize.define(
+export const Answer = sequelize.define(
   "Answer",
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+    timeLimit: { type: DataTypes.STRING, allowNull: false },
     userId: { type: DataTypes.INTEGER, allowNull: false },
     filename: { type: DataTypes.STRING, allowNull: true },   // nome sul disco
     mimeType: { type: DataTypes.STRING, allowNull: true },
@@ -128,7 +131,7 @@ const sessionStore = new SequelizeStore({
 // ---------- App ----------
 const app = express();
 const upload = multer({
-  dest: "uploads/",
+  dest: "backend/uploads/",
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
 });
 
@@ -164,6 +167,7 @@ const DUMMY_HASH = bcrypt.hashSync("password-fittizia", 12);
 controlla che siano nel limite di 254 caratteri per 
 email e 128 per password
 */
+/////////////////
 function checkCodeword(conditions,codew){
   if(conditions?.codeword){
     if(conditions.codeword!=codew){
@@ -226,8 +230,8 @@ function validateCredentials(body) {
   let residence=null;
   let favourite=null;
   try{
-    username = typeof body?.username ==="string" ? body.username : throwError("email is not defined");
-    password = typeof body?.password ==="string"? body?.password : throwError("password is not defined");
+    username = typeof body?.username ==="string" && body?.username!=""? body.username : throwError("email is not defined");
+    password = typeof body?.password ==="string" && body?.password!=""? body?.password : throwError("password is not defined");
     birthDate = body?.birthDate !==undefined? body?.birthDate : null;
     residence = body?.residence !==undefined? body?.residence : null;
     favourite = body?.favourite !==undefined? body?.favourite : null;
@@ -274,15 +278,14 @@ function validateMissionInfo(body) {
     const title = body?.title !== undefined ? body.title : throwError("title is not defined");
     const description = body?.description !== undefined ? body.description : throwError("description is not defined");
     const points= Number.isInteger(body.points) && body.points >= 1 && body.points <= 100 ? body.points : throwError("points is not defined");
-    const category =  body?.category !== undefined && body?.category<categorie.length? categorie[body.category] : throwError("category is not defined");
+    const category =  body?.category !== undefined && body?.category>-1 && body?.category<categorie.length? categorie[body.category] : throwError("category is not defined");
     const objectives = body?.objectives !== undefined ? body.objectives : throwError("objectives is not defined");
     const timed = body?.timed !== undefined? body.timed : throwError("timed is not defined");
     const timeLimit = body?.timeLimit !== undefined ? body.timeLimit : throwError("timeLimit is not defined");
     const placeLat = body?.placeLat !== undefined ? body.placeLat : throwError("placeLat is not defined");
     const placeLng = body?.placeLng !== undefined ? body.placeLng : throwError("PlaceLng is not defined");
     const conditions = body?.conditions !== undefined ? body.conditions : throwError("conditions is not defined");
-    const destroyOnCompletion = body?.destroyOnCompletion!== undefined? body.destroyOnCompletion : throwError("destroyOnCompletion is not defined");
-    return { title, description,points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions, destroyOnCompletion};
+    return { title, description,points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions};
   }catch(err){
     return { error:err.message };
   }
@@ -313,6 +316,7 @@ async function sendNotifToDB(userId,message,status){
 token e il segreto a res.user, ciò rende sub e email accessibili dal resto 
 del codice dopo il middleware
 */
+
 async function requireAuth(req, res, next) {
   try {
     if (!req.session.userId) {
@@ -341,6 +345,9 @@ const authLimiter = rateLimit({
   message: { error: "Troppi tentativi. Riprova tra qualche minuto." },
 });
 
+//nel front end si chiede all'utente un lasso di tempo in ore, è passato e salvato nel backend
+//il tempo rimasto e/o stato si deve aggiornare sul frontend all'accettazione della missione, al mandare la risposta e al login
+
 function requireRole(...consentiti) {
   return (req, res, next) => {
     if (!consentiti.includes(req.user?.role)) {
@@ -349,14 +356,14 @@ function requireRole(...consentiti) {
     next();
   };
 }
-const requireAdmin = requireRole("admin");
+const requireAdmin = requireRole("Admin");
 app.delete("/Admin/deleteMission", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("missionId is not defined");
+    const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("Admin/deleteMission:missionId is not defined");
     const missionId = parseInt(id, 10);
-    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "Admin/deleteMission:missionId non valido." });
     const eliminate = await Mission.destroy({ where: { id:missionId } });
-    if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
+    if (eliminate === 0) return res.status(404).json({ error: "Admin/deleteMission:Missione non trovata." });
     res.json({ result: "done" });
   } catch (err) {
     next(err);
@@ -366,15 +373,16 @@ app.delete("/Admin/deleteMission", requireAuth, requireAdmin, async (req, res, n
 app.get("/Admin/getMissions", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
+    let page = parseInt(pagestr, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const title=req.query?.title !== undefined ? req.query.title : "";
     let found;
     if(title==""){
-      found = await Mission.findAll({limit:10,offset: page*10});
+      found = await Mission.findAll({limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }else{
-      found = await Mission.findAll({ where: { title:title },limit:10,offset: page*10 });
+      found = await Mission.findAll({ where: { title:title },limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }
-    if (found.length===0) return res.status(404).json({ error: "utente/i inesistente/i" });
+    if (found.length===0) return res.status(404).json({ error: "Admin/getMissions:utente/i inesistente/i" });
     res.json({found});
   } catch (err) {
     next(err);
@@ -383,11 +391,18 @@ app.get("/Admin/getMissions", requireAuth, requireAdmin, async (req, res, next) 
 
 app.delete("/Admin/deleteAnswer", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.query?.answerId !== undefined ? req.query.answerId : throwError("missionId is not defined");
+    const id=req.query?.answerId !== undefined ? req.query.answerId : throwError("Admin/deleteAnswer:missionId is not defined");
     const answerId = parseInt(id, 10);
-    if (!Number.isInteger(answerId)) return res.status(400).json({ error: "answerId non valido." });
+    if (!Number.isInteger(answerId)) return res.status(400).json({ error: "Admi/deleteAnswern:answerId non valido." });
+    const answer = await Answer.findByPk(answerId);
+    const userinfo=await User.findByPk(answer.userId,{attributes:["id","accepted"]});
+    if (!userinfo) return { error: "utente non trovato." };
+    userinfo.accepted=userinfo.accepted.filter((elem)=> elem.missionId!=answer.answerOf);
+    userinfo.changed("accepted", true);
+    await userinfo.save();
+    await fs.unlink(`backend/uploads/${answer.filename}`);
     const eliminate = await Answer.destroy({ where: { id:answerId } });
-    if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
+    if (eliminate === 0) return res.status(404).json({ error: "Admin/deleteAnswer:Missione non trovata." });
     res.json({ result: "done" });
   } catch (err) {
     next(err);
@@ -397,17 +412,18 @@ app.delete("/Admin/deleteAnswer", requireAuth, requireAdmin, async (req, res, ne
 app.get("/Admin/getAnswers", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
+    let page = parseInt(pagestr, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const id=req.query?.missionId !== undefined ? req.query.missionId : 0;
     const missionId = parseInt(id, 10);
-    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "Admin/getAnswers:missionId non valido." });
     let found;
     if(missionId<=0){
-      found = await Answer.findAll({limit:10,offset: page*10});
+      found = await Answer.findAll({limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }else{
-      found = await Answer.findAll({ where: { id:missionId },limit:10,offset: page*10 });
+      found = await Answer.findAll({ where: { answerOf:missionId },limit:10,offset: page*10,order:[["createdAt","DESC"]]  });
     }
-    if (found.length===0) return res.status(404).json({ error: "risposta/e inesistente/i" });
+    if (found.length===0) return res.status(404).json({ error: "Admin/getAnswers:risposta/e inesistente/i" });
     res.json({found});
   } catch (err) {
     next(err);
@@ -416,11 +432,12 @@ app.get("/Admin/getAnswers", requireAuth, requireAdmin, async (req, res, next) =
 
 app.delete("/Admin/deleteUser", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.query?.userId !== undefined ? req.query.userId : throwError("missionId is not defined");
+    const id=req.query?.userId !== undefined ? req.query.userId : throwError("Admin/deleteUser:missionId is not defined");
     const userId = parseInt(id, 10);
-    if (!Number.isInteger(userId)) return res.status(400).json({ error: "userId non valido." });
+    if(userId==req.user.id){ return res.status(400).json({ error: "Admin/deleteUser:non puoi eliminare te stesso." });}
+    if (!Number.isInteger(userId)) return res.status(400).json({ error: "Admin/deleteUser:userId non valido." });
     const eliminate = await User.destroy({ where: { id:userId } });
-    if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
+    if (eliminate === 0) return res.status(404).json({ error: "Admin/deleteUser:Missione non trovata." });
     res.json({ result: "done" });
   } catch (err) {
     next(err);
@@ -430,15 +447,16 @@ app.delete("/Admin/deleteUser", requireAuth, requireAdmin, async (req, res, next
 app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);    
+    let page = parseInt(pagestr, 10);    
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const username=req.query?.user !== undefined ? req.query.user : "";
     let found;
     if(username==""){
-      found = await User.findAll({limit:10,offset: page*10});
+      found = await User.findAll({attributes: { exclude: ["passwordHash"] },limit:10,offset: page*10});
     }else{
-      found = await User.findAll({ where: { username:username },limit:10,offset: page*10 });
+      found = await User.findAll({ where: { username:username },attributes: { exclude: ["passwordHash"] },limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }
-    if (found.length===0) return res.status(404).json({ error: "utente/i inesistente/i" });
+    if (found.length===0) return res.status(404).json({ error: "Admin/getUsers:utente/i inesistente/i" });
     res.json({found});
   } catch (err) {
     next(err);
@@ -447,11 +465,12 @@ app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => 
 
 app.post("/Admin/notifyUser", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const id=req.body?.userId !== undefined ? req.body.userId : throwError("missionId is not defined");
-    const mes=req.body?.message !== undefined ? req.body.message : throwError("missionId is not defined");
+    const id=req.body?.userId !== undefined ? req.body.userId : throwError("Admin/notifyUser:userId is not defined");
+    const mes=req.body?.message !== undefined &&  req.body.message.trim() && req.body.message.length <= 255? req.body.message : throwError("Admin/notifyUser:mes is not defined or too long");
     const userId = parseInt(id, 10);
-    if (!Number.isInteger(userId)) return res.status(400).json({ error: "userId non valido." });
-    const notif = await sendNotifToDB(id,mes,0);
+    if (!Number.isInteger(userId)) return res.status(400).json({ error: "Admin/notifyUser:userId non valido." });
+    if (!(await User.findByPk(userId, { attributes: ["id"] }))) return res.status(404).json({ error: "utente non trovato." });
+    await sendNotifToDB(userId,mes,0);
     //if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
     res.json({ result: "done" });
   } catch (err) {
@@ -473,7 +492,7 @@ app.post("/register", authLimiter, async (req, res, next) => {
     } catch (err) {
       // Il vincolo UNIQUE del database gestisce anche le richieste simultanee
       if (err instanceof Sequelize.UniqueConstraintError) {
-        return res.status(409).json({ error: "Email già registrata." });
+        return res.status(409).json({ error: "Username già registrato." });
       }
       throw err;
     }
@@ -490,12 +509,13 @@ app.post("/login", authLimiter, async (req, res, next) => {
     if (error) return res.status(400).json({ error });
 
     const user = await User.findOne({ where: { username },exclude: ['role','passwordHash','createdAt','updatedAt']});
-    if(user.role=="admin"){/*reindirizzare l'admin*/}
     const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
     if (!user || !ok) {
       return res.status(401).json({ error: "Credenziali non corrette." });
     }
+
+    if(user.role=="Admin"){/*reindirizzare l'admin*/}
 
     await startSession(req, user);
     res.json({ id: user.id, username: user.username });
@@ -504,18 +524,19 @@ app.post("/login", authLimiter, async (req, res, next) => {
   }
 });
 //reindirizzare l'admin
-app.get("/search",authLimiter, async (req, res, next) =>{
+app.get("/search", async (req, res, next) =>{
   try{
     let found;
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
+    let page = parseInt(pagestr, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const wantedCat=req.query?.wantedCat !== undefined ? req.query.wantedCat : throwError("wantedCat is not defined");
     const cat = parseInt(wantedCat);
     if(!Number.isInteger(cat) || cat >= categorie.length){return res.status(400).json({ error: "categoria inesistente." });}
     if(cat<0){
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},limit:10,offset: page*10})
+      found=await Mission.findAll({limit:10,offset: page*10,order:[["createdAt","DESC"]]})
     }else{
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat]},limit:10,offset: page*10});
+      found=await Mission.findAll({where:{category:categorie[cat]},limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }
     for(let i=0;i<found.length;i++){
       if (found[i].conditions?.codeword) {
@@ -547,14 +568,15 @@ app.get("/Missioni/search",requireAuth, async (req, res, next) =>{
   try{
     let found;
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
+    let page = parseInt(pagestr, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const wantedCat=req.query?.wantedCat !== undefined ? req.query.wantedCat : throwError("wantedCat is not defined");
     const cat = parseInt(wantedCat);
     if(!Number.isInteger(cat) || cat >= categorie.length){return res.status(400).json({ error: "categoria inesistente." });}
     if(cat<0){
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{creator:{[Op.ne]:req.user.id}},limit:10,offset: page*10});
+      found=await Mission.findAll({where:{creator:{[Op.ne]:req.user.id}},limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }else{
-      found=await Mission.findAll({attributes: {exclude: ['destroyOnCompletion']},where:{category:categorie[cat], creator:{[Op.ne]:req.user.id}},limit:10,offset: page*10});
+      found=await Mission.findAll({where:{category:categorie[cat], creator:{[Op.ne]:req.user.id}},limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }
     for(let i=0;i<found.length;i++){
       if (found[i].conditions?.codeword) {
@@ -571,12 +593,12 @@ app.get("/Missioni/search",requireAuth, async (req, res, next) =>{
 app.post("/Missions/createNew", requireAuth, async (req, res, next) => {
   try {
     const creator = req.user?.id;
-    const { title, description,points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions, destroyOnCompletion, error } = 
+    const { title, description,points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions, error } = 
       validateMissionInfo(req.body);
     if (error) return res.status(400).json({ error });
     
     await Mission.create({ title, description, points, category, objectives, timed, timeLimit, placeLat, placeLng, 
-      conditions, destroyOnCompletion,creator});//credo che creator debba sempre stare alla fine
+      conditions, creator});//credo che creator debba sempre stare alla fine
     await sendNotifToDB(creator,"Missione creata",0);  
     return res.status(201).json({ result:"done" });
     //JSON di postgress accetta array di json
@@ -587,9 +609,9 @@ app.post("/Missions/createNew", requireAuth, async (req, res, next) => {
 
 app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, id missione, condozioni di partecipazione
   try{
-    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError({error:"missionId is not defined"});
+    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError("missionId is not defined");
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
-    const found=await Mission.findByPk(missionId,{attributes:["title","conditions","creator"]});
+    const found=await Mission.findByPk(missionId,{attributes:["id","title","conditions","creator","timed","timeLimit"]});
     if (!found) return res.status(404).json({ error: "missione non trovata." });
     const userinfo=await User.findByPk(req.user.id,{attributes:["id","birthDate","residence","favourite"]});
     if (!userinfo) return res.status(404).json({ error: "utente non trovato." });
@@ -598,19 +620,30 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
     if(found && found.creator!=req.user.id){
       //console.log(found.conditions);
       const temp=checkConditions(found.conditions,userinfo,codew);
+      const check=await Answer.findOne({where:{userId:req.user.id,answerOf:found.id}})
+      if(!check){return res.status(404).json({ error: "missione già completata" });}
       if(temp){
+        let deadline;
+        if(found.timed){
+          deadline= new Date(Date.now() + (found.timeLimit+1) * 60 * 60 * 1000).toISOString();//vedere se il + 1 è necessario
+          //deadline=`${tmp.getFullYear()}-${tmp.getMonth()}-${tmp.getDay()}T${tmp.getHours()}:00:00`;
+        }else{
+          deadline="";
+        }
         //aggiunge missione a accepted senza duplicati
         const [, aggiornati] = await sequelize.query(
           `UPDATE "Users"
-            SET accepted = accepted || jsonb_build_array(jsonb_build_object('missionId', CAST(:missionId AS INTEGER),'status','created')),
+            SET accepted = accepted || jsonb_build_array(jsonb_build_object('missionId', CAST(:missionId AS INTEGER),'status','accepted')),
             stats = jsonb_set(stats, '{accepted}', to_jsonb(COALESCE((stats->'accepted')::int, 0) + 1))
             WHERE id = :userId
             AND NOT accepted @> jsonb_build_array(jsonb_build_object('missionId', CAST(:missionId AS INTEGER)))`,
-          { replacements: { missionId, userId: req.user.id }, type: QueryTypes.UPDATE }
+          { replacements: { missionId, userId: req.user.id}, type: QueryTypes.UPDATE }
         );
         if (aggiornati === 0) return res.status(409).json({ error: "duplicate" });
+        
+        await Answer.create({timeLimit:deadline,userId:req.user.id,answerOf:found.id});
         await sendNotifToDB(req.user.id,`Missione:"${found.title}" accettata`,0);  
-        return res.status(200).json({ result:"done" })
+        return res.status(200).json({ timeLeft:found.timeLimit })
       }else{
         return res.status(200).json({ result:"not qualified" })
       }
@@ -618,6 +651,19 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
       return res.status(404).json({ error:"void" })
     }
   }catch(err){
+    next(err);
+  }
+});//vedere se il + 1 è necessario
+
+app.delete("/AreaPersonale/deleteMission", requireAuth, async (req, res, next) => {
+  try {
+    const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("missionId is not defined");
+    const missionId = parseInt(id, 10);
+    if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    const eliminate = await Mission.destroy({ where: { id:missionId,creator:req.user.id} });
+    if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
+    res.json({ result: "done" });
+  } catch (err) {
     next(err);
   }
 });
@@ -638,8 +684,9 @@ app.delete("/AreaPersonale/deleteNotif", requireAuth, async (req, res, next) => 
 app.get("/AreaPersonale/getNotif", requireAuth, async (req, res, next) => {
   try{
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
-    const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:20,offset: page*20,});
+    let page = parseInt(pagestr, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
+    const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:20,offset: page*20});
     return res.json({found});
   }catch(err){
     next(err);
@@ -660,12 +707,12 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
       return res.status(400).json({ error: "missionId non valido." });
     };
     let userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
-    if (!userinfo) return res.status(404).json({ error: "utente non trovato." });
+    if (!userinfo)return res.status(404).json({ error: "utente non trovato." });
 
     let temp=userinfo.accepted.filter((elem)=> elem.missionId==missionId);
     if(temp.length<=0){
       await fs.unlink(req.file.path);
-      return res.status(400).json({ error: "non è possibile mandare una risposta a una misisone non accettata" });
+      return res.status(400).json({ error: "non è possibile mandare una risposta a una missione non accettata" });
     }
     if(temp[0].status=="pending"){
       await fs.unlink(req.file.path);
@@ -674,13 +721,29 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
     
     const mission = await Mission.findOne({where:{id:missionId,creator:{[Op.ne]:req.user.id}}});
     if(!mission){      
-      await fs.unlink(req.file.path);;
+      await fs.unlink(req.file.path);
+      userinfo.accepted=userinfo.accepted.filter((elem)=> elem.missionId!=missionId);
+      userinfo.changed("accepted", true);
+      await userinfo.save();
       return res.status(404).json({ error: "missione non esistente." });
     }
-
-    const answer = await Answer.create({userId: req.user.id,filename: req.file.filename,
-      mimeType: req.file.mimetype,size: req.file.size,text:text,answerOf:missionId});//sanitizzare il testo
-    
+    const answer=await Answer.findOne({where: {answerOf: missionId,userId:req.user.id}})
+    if(!answer){      
+      await fs.unlink(req.file.path);
+      return res.status(404).json({ error: "non è possibile trovare la risposta" });
+    }
+    if(answer.timeLimit!="timeout"){
+      if(Date.now()>new Date(answer.timeLimit)){
+        const result=await Answer.update({timeLimit:"timeout"},{where: {id:answer.id}});
+        if(result[0] == 0) {return res.status(404).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        const result1 =await abandon(answer.userId,answer.answerOf,"failed");
+        if(!result1.error){await sendNotifToDB(answer.userId,`"${mission.title}" è scaduta`,-1);}
+        return res.status(403).json({ error: "missione scaduta" });
+      }
+    }
+    const result=await Answer.update({timeLimit:"delivered",filename: req.file.filename, mimeType: req.file.mimetype,
+      size: req.file.size,text:text},{where: {id:answer.id}});//sanitizzare il testo
+    if(result[0] == 0) {return res.status(404).json({ error: "non è stato possibile mandare la risposta" });}
     for(let i = 0; i < userinfo.accepted.length; i++){
       if(userinfo.accepted[i].missionId==missionId){
         userinfo.accepted[i].status="pending";
@@ -702,17 +765,19 @@ app.put("/AreaPersonale/missioniCreate/:answerId/accept", requireAuth, async (re
     if (!Number.isInteger(answerId)) return res.status(400).json({ error: "anserId non valido." });
     const answer = await Answer.findByPk(answerId);
     if (!answer) return res.status(404).json({ error: "risposta non trovata." });
+    if(answer.timeLimit=="delivered"){
     const mission = await Mission.findByPk(answer.answerOf);
     if (!mission) return res.status(404).json({ error: "missione non trovata." });
-    if(mission.creator==req.user.id && answer.answerOf==mission.id){
-      const result =await abandon(answer.userId,answer.answerOf,"completed");
-      if(result?.error){return res.status(409).json({ error: "missione non accettata." });}
-      await User.increment("points", { by: mission.points, where: { id: answer.userId } });    
-      await answer.destroy();
-      await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è corretta`,1);
-      return res.json(result);
-    }else{
-      return res.status(403).json({ error: "not authorized" });
+      if(mission.creator==req.user.id && answer.answerOf==mission.id){
+        const result =await abandon(answer.userId,answer.answerOf,"completed");
+        if(result?.error){return res.status(409).json({ error: "missione non accettata." });}
+        await User.increment("points", { by: mission.points, where: { id: answer.userId } });    
+        await answer.destroy();
+        await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è corretta`,1);
+        return res.json(result);
+      }else{
+        return res.status(403).json({ error: "not authorized" });
+      }
     }
   }catch(err){
     next(err);
@@ -776,8 +841,9 @@ app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res
 app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => {
   try{
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
-    const answer = await Mission.findAll({where:{creator:req.user.id},limit:10,offset: page*10});
+    let page = parseInt(pagestr, 10);
+        if(!Number.isInteger(page) || page < 0){page=0;}
+    const answer = await Mission.findAll({where:{creator:req.user.id},limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     if (answer.length===0) {
       return res.status(404).json({ error: "nessuna missione creata." });
     }
@@ -790,18 +856,43 @@ app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => 
 app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) => {
   try{
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    const page = parseInt(pagestr, 10);
+    let page = parseInt(pagestr, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
     if (!userinfo) {return res.status(404).json({ error: "utente inesistente." });}
     if (userinfo.accepted.length===0) {return res.status(404).json({ error: "nessuna missione accettata." });}
     const ids = userinfo.accepted.map((el) => el.missionId);
     //calcolare tempo rimasto per le missioni a tempo
-    const rest=await Mission.findAll({where:{id:ids},attributes: {exclude: ['timed','conditions','destroyOnCompletion']},limit:10,offset: page*10});
-    const states=userinfo.accepted.map((el) => el.status);
+    const rest=await Mission.findAll({where:{id:ids},attributes: {exclude: ['conditions','createdAt','updatedAt']},limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     if(rest.length==0){
       return res.status(404).json({ error: "nessuna missione accettata." });
     }
-    return res.json({missions:rest,states:states});
+    /*
+    for(let i=0;i<rest.length;i++){
+      if(rest[i].timed){
+        const temp =new Date(rest[i].timeLimit);
+        rest[i].timeLimit=(temp.getTime()-Date.now())/1000;//vedere se conviene restituire i secondi
+      }
+    }
+    return res.json({missions:rest,states:states});*/
+    const answers = await Answer.findAll({ where: { userId: req.user.id, answerOf: ids }, attributes: ["answerOf", "timeLimit"] });
+    const deadlines = new Map(answers.map((a) => [a.answerOf, a.timeLimit]));
+
+    const missions =rest.map((m) => {
+      const plain = m.toJSON();
+      plain.state = userinfo.accepted.find((el) => el.missionId === m.id)?.status;
+      const dl = deadlines.get(m.id);
+      plain.secondsLeft = null;
+      if (m.timed && dl && dl !== "delivered") {
+        plain.secondsLeft = dl === "timeout" ? 0 : Math.max(0, Math.floor((new Date(dl).getTime() - Date.now()) / 1000));
+      }
+      if(plain.secondsLeft===0){
+        const result1 =abandon(req.user.id,m.id,"failed");
+        if(!result1.error){sendNotifToDB(req.user.id,`"${m.title}" è scaduta`,-1);}
+      }
+      return plain;
+    });
+    return res.json({ missions });
   }catch(err){
     next(err);
   }
@@ -809,7 +900,7 @@ app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) 
 
 app.delete("/AreaPersonale/missioniAccettate/abandon",requireAuth, async (req, res, next) =>{//id utente, id missione, condozioni di partecipazione
   try{
-    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError({error:"missionId is not defined"});
+    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError("missionId is not defined");
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
     const result= await abandon(req.user.id,missionId,"failed");
 
@@ -826,7 +917,7 @@ app.put("/AreaPersonale/changeInfo",requireAuth, async (req, res, next) =>{//id 
   try{
     const birthDate = req.body?.birthDate !== undefined ? req.body.birthDate : null;
     const residence = req.body?.residence !== undefined ? req.body.residence : null;
-    const favourite = req.body?.favourite !== undefined ? req.body.favourite : null;
+    const favourite = req.body?.favourite !== undefined && req.body?.favourite>-1 && req.body?.favourite<categorie.length? req.body.favourite : null;
     const user=await User.findByPk(req.user.id,{attributes:["id","birthDate","residence","favourite"]});//.then(resolve, reject){};
     if (!user) {
       return res.status(500).json({ error:"couldn't find row to update" })
@@ -843,13 +934,13 @@ app.put("/AreaPersonale/changeInfo",requireAuth, async (req, res, next) =>{//id 
 //il client mette nei campi non modificati gli stessi valori 
 app.put("/AreaPersonale/modifyMission", requireAuth, async (req, res, next) => {
    try {
-    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError({error:"missionId is not defined"});
+    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError("missionId is not defined");
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
-    const { title, description, points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions,destroyOnCompletion, error } =
+    const { title, description, points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions, error } =
       validateMissionInfo(req.body);
     if (error) return res.status(400).json({ error });
     const [affected]=await Mission.update({ title:title, description:description,points:points, category:category, objectives:objectives, 
-      timed:timed, timeLimit:timeLimit, placeLat:placeLat, placeLng:placeLng, conditions:conditions, destroyOnCompletion:destroyOnCompletion},
+      timed:timed, timeLimit:timeLimit, placeLat:placeLat, placeLng:placeLng, conditions:conditions},
       {where: {id: missionId,creator:req.user.id}});
     if(affected===0){ return res.status(404).json({ error:"missione non esiste" });}
     return res.status(200).json({ result:"done" });
@@ -857,25 +948,29 @@ app.put("/AreaPersonale/modifyMission", requireAuth, async (req, res, next) => {
     next(err);
   }
 });
-
+//usata per prendere le imformazioni per modifyMission
 app.get("/AreaPersonale/getMission", requireAuth, async (req, res, next) => {
    try {
     const missionId=parseInt(req.query?.missionId, 10)
+    //const relatedAnswer=req.query?.answer === 'true';
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
-    const found=await Mission.findByPk(missionId);
-    if(found.creator!=req.user.id)return res.status(400).json({ error: "missione non valida." });{}
+    const found=await Mission.findByPk(missionId,{attributes: {exclude: ['createdAt','updatedAt']}});
     if (!found) return res.status(404).json({ error: "missione non trovata." });
-    return res.status(200).json(found);
+    if(found.creator!=req.user.id)return res.status(400).json({ error: "missione non valida." });
+    /*let answer;
+    if(relatedAnswer){
+      answer=await Answer.findOne({where:{userId:req.user.id,answerOf:missionId}})
+    }*/
+    return res.status(200).json({found});
   } catch (err) {
     next(err);
   }
 });
-
+//usata per prendere le imformazioni per changeInfo
 app.get("/AreaPersonale/getInfo", requireAuth, async (req, res, next) => {
    try {
     const found=await User.findByPk(req.user.id,{attributes: {exclude: ['role','passwordHash','createdAt','updatedAt']}});
-    if(found.creator!=req.user.id)return res.status(400).json({ error: "missione non valida." });{}
-    if (!found) return res.status(404).json({ error: "missione non trovata." });
+    if (!found) return res.status(404).json({ error: "utente non trovato." });
     return res.status(200).json(found);
   } catch (err) {
     next(err);
