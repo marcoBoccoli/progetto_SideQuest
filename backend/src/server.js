@@ -339,7 +339,7 @@ async function requireAuth(req, res, next) {
 }
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Troppi tentativi. Riprova tra qualche minuto." },
@@ -393,7 +393,7 @@ app.delete("/Admin/deleteAnswer", requireAuth, requireAdmin, async (req, res, ne
   try {
     const id=req.query?.answerId !== undefined ? req.query.answerId : throwError("Admin/deleteAnswer:missionId is not defined");
     const answerId = parseInt(id, 10);
-    if (!Number.isInteger(answerId)) return res.status(400).json({ error: "Admi/deleteAnswern:answerId non valido." });
+    if (!Number.isInteger(answerId)) return res.status(400).json({ error: "Admi/deleteAnswer:answerId non valido." });
     const answer = await Answer.findByPk(answerId);
     const userinfo=await User.findByPk(answer.userId,{attributes:["id","accepted"]});
     if (!userinfo) return { error: "utente non trovato." };
@@ -508,7 +508,7 @@ app.post("/login", authLimiter, async (req, res, next) => {
     const { username, password, birthDate, residence, favourite, error } = validateCredentials(req.body);
     if (error) return res.status(400).json({ error });
 
-    const user = await User.findOne({ where: { username },exclude: ['role','passwordHash','createdAt','updatedAt']});
+    const user = await User.findOne({ where: { username },attributes:{exclude: ['passwordHash','createdAt','updatedAt']}});
     const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
     if (!user || !ok) {
@@ -560,7 +560,7 @@ app.post("/logout", requireAuth, async (req, res, next) => {
 });
 
 app.get("/Welcome", requireAuth, (req, res) => {
-  res.json({ id: req.user.id, email: req.user.username });
+  res.json({ id: req.user.id, username: req.user.username });
 });
 
 //da una lista di missioni escludendo quelle create dal client chiamante, in caso si mandi un parametro di ricerca, filtrerà per esso
@@ -732,6 +732,7 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
       await fs.unlink(req.file.path);
       return res.status(404).json({ error: "non è possibile trovare la risposta" });
     }
+    /*
     if(answer.timeLimit!="timeout"){
       if(Date.now()>new Date(answer.timeLimit)){
         const result=await Answer.update({timeLimit:"timeout"},{where: {id:answer.id}});
@@ -740,7 +741,20 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
         if(!result1.error){await sendNotifToDB(answer.userId,`"${mission.title}" è scaduta`,-1);}
         return res.status(403).json({ error: "missione scaduta" });
       }
+    }*/
+    const tl = answer.timeLimit;
+    const scaduta = tl === "timeout" || (tl !== "" && tl !== "delivered" && Date.now() > new Date(tl).getTime());
+    if (scaduta) {
+      await fs.unlink(req.file.path).catch(() => {});
+      if (tl !== "timeout") {
+        await Answer.update({ timeLimit: "timeout" }, { where: { id: answer.id } });
+        if(result[0] == 0) {return res.status(404).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        const r = await abandon(answer.userId, answer.answerOf, "failed");
+        if (!r.error) await sendNotifToDB(answer.userId, `"${mission.title}" è scaduta`, -1);
+      }
+      return res.status(403).json({ error: "missione scaduta" });
     }
+    
     const result=await Answer.update({timeLimit:"delivered",filename: req.file.filename, mimeType: req.file.mimetype,
       size: req.file.size,text:text},{where: {id:answer.id}});//sanitizzare il testo
     if(result[0] == 0) {return res.status(404).json({ error: "non è stato possibile mandare la risposta" });}
