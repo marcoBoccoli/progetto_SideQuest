@@ -28,6 +28,7 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const SESSION_TTL_MS = 60 * 60 * 1000; // 1 ora/////////
 const IS_PROD = process.env.NODE_ENV === "production";
+const UPLOAD_DIR = "backend/uploads/";
 
 if (!DATABASE_URL) {
   console.error("Errore: imposta DATABASE_URL.");
@@ -108,7 +109,9 @@ export const Answer = sequelize.define(
     size: { type: DataTypes.INTEGER, allowNull: true },
     text: { type: DataTypes.TEXT, allowNull: true },
   },
-  { tableName: "Answers" }
+  { tableName: "Answers",
+    indexes: [{ unique: true, fields: ["userId", "answerOf"] }]
+   }
 );
 
 User.hasMany(Notification,{foreignKey: 'notifFor',onDelete: 'CASCADE'});
@@ -117,10 +120,12 @@ Mission.hasMany(Answer,{foreignKey: 'answerOf',onDelete: 'CASCADE'});
 Answer.belongsTo(Mission,{ foreignKey: "answerOf",onDelete: 'CASCADE' });
 User.hasMany(Mission,{foreignKey: 'creator',onDelete: 'CASCADE'});
 Mission.belongsTo(User,{ foreignKey: "creator",onDelete: 'CASCADE' });
+User.hasMany(Answer, { foreignKey: "userId", onDelete: "CASCADE" });//vedere se corretto
+Answer.belongsTo(User,{ foreignKey: "userId",onDelete: 'CASCADE' });//
 await User.sync({alter:true});
 await Mission.sync({alter:true});
 await Answer.sync({alter:true});
-await Notification.sync({alter:true});
+await Notification.sync({alter:true});//fare migrazione
 // tabella delle sessioni su PostgreSQL (tabella "Sessions")
 const sessionStore = new SequelizeStore({
   db: sequelize,
@@ -131,7 +136,7 @@ const sessionStore = new SequelizeStore({
 // ---------- App ----------
 const app = express();
 const upload = multer({
-  dest: "backend/uploads/",
+  dest: UPLOAD_DIR,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
 });
 
@@ -205,7 +210,7 @@ function checkResidence(conditions,userinfo){
   return true;
 }
 function checkFavourite(conditions,userinfo){
-  if(conditions?.favourite){
+  if(Number.isInteger(conditions?.favourite) && conditions?.favourite >= 0 && conditions?.favourite < categorie.length){
     if(userinfo.favourite==null){return false;}
     if(categorie[conditions.favourite]!=userinfo.favourite){
       return false;
@@ -234,7 +239,7 @@ function validateCredentials(body) {
     password = typeof body?.password ==="string" && body?.password!=""? body?.password : throwError("password is not defined");
     birthDate = body?.birthDate !==undefined? body?.birthDate : null;
     residence = body?.residence !==undefined? body?.residence : null;
-    favourite = body?.favourite !==undefined? body?.favourite : null;
+    favourite = Number.isInteger(body?.favourite) && body.favourite >= 0 && body.favourite < categorie.length ? body?.favourite : null;
   }catch(err){
     return { error: err.message };
   }
@@ -275,15 +280,15 @@ async function abandon(userId,misToDelete,field){
 //la correttezza degli input è affidata al frontend
 function validateMissionInfo(body) {
   try{
-    const title = body?.title !== undefined ? body.title : throwError("title is not defined");
-    const description = body?.description !== undefined ? body.description : throwError("description is not defined");
-    const points= Number.isInteger(body.points) && body.points >= 1 && body.points <= 100 ? body.points : throwError("points is not defined");
-    const category =  body?.category !== undefined && body?.category>-1 && body?.category<categorie.length? categorie[body.category] : throwError("category is not defined");
+    const title = typeof body?.title === "string" ? body.title : throwError("title is not defined");
+    const description = typeof body?.description === "string" ? body.description : throwError("description is not defined");
+    const points= Number.isInteger(body?.points) && body.points >= 1 && body.points <= 100 ? body.points : throwError("points is not defined");
+    const category = Number.isInteger(body?.category) && body?.category>-1 && body?.category<categorie.length? categorie[body.category] : throwError("category is not defined");
     const objectives = body?.objectives !== undefined ? body.objectives : throwError("objectives is not defined");
-    const timed = body?.timed !== undefined? body.timed : throwError("timed is not defined");
-    const timeLimit = body?.timeLimit !== undefined ? body.timeLimit : throwError("timeLimit is not defined");
-    const placeLat = body?.placeLat !== undefined ? body.placeLat : throwError("placeLat is not defined");
-    const placeLng = body?.placeLng !== undefined ? body.placeLng : throwError("PlaceLng is not defined");
+    const timed = typeof body?.timed === "boolean"? body.timed : throwError("timed is not defined");
+    const timeLimit = body?.timeLimit !== undefined && timed ? body.timeLimit : null;
+    const placeLat = typeof body?.placeLat === "number" ? body.placeLat : throwError("placeLat is not defined");
+    const placeLng = typeof body?.placeLng === "number" ? body.placeLng : throwError("PlaceLng is not defined");
     const conditions = body?.conditions !== undefined ? body.conditions : throwError("conditions is not defined");
     return { title, description,points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions};
   }catch(err){
@@ -308,6 +313,7 @@ function destroySession(req) {
   });
 }
 async function sendNotifToDB(userId,message,status){
+  message=message.slice(0, 255);
   status = Number.isFinite(status) ? Math.sign(status) : 0;
   await Notification.create({state:status,message:message,notifFor:userId});
 }
@@ -395,19 +401,20 @@ app.delete("/Admin/deleteAnswer", requireAuth, requireAdmin, async (req, res, ne
     const answerId = parseInt(id, 10);
     if (!Number.isInteger(answerId)) return res.status(400).json({ error: "Admi/deleteAnswer:answerId non valido." });
     const answer = await Answer.findByPk(answerId);
+    if(!answer){return res.status(404).json({ error: "Admi/deleteAnswer:risposta non trovata." });}
     const userinfo=await User.findByPk(answer.userId,{attributes:["id","accepted"]});
-    if (!userinfo) return { error: "utente non trovato." };
+    if (!userinfo) {return res.status(404).json({ error: "Admi/deleteAnswer:utente non trovato." });}
     userinfo.accepted=userinfo.accepted.filter((elem)=> elem.missionId!=answer.answerOf);
     userinfo.changed("accepted", true);
     await userinfo.save();
-    await fs.unlink(`backend/uploads/${answer.filename}`);
+    if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa
     const eliminate = await Answer.destroy({ where: { id:answerId } });
     if (eliminate === 0) return res.status(404).json({ error: "Admin/deleteAnswer:Missione non trovata." });
     res.json({ result: "done" });
   } catch (err) {
     next(err);
   }
-});
+});//vedere cosa fa
 
 app.get("/Admin/getAnswers", requireAuth, requireAdmin, async (req, res, next) => {
   try {
@@ -452,7 +459,7 @@ app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => 
     const username=req.query?.user !== undefined ? req.query.user : "";
     let found;
     if(username==""){
-      found = await User.findAll({attributes: { exclude: ["passwordHash"] },limit:10,offset: page*10});
+      found = await User.findAll({attributes: { exclude: ["passwordHash"] },limit:10,offset: page*10,order:[["createdAt","DESC"]]});
     }else{
       found = await User.findAll({ where: { username:username },attributes: { exclude: ["passwordHash"] },limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }
@@ -466,7 +473,7 @@ app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => 
 app.post("/Admin/notifyUser", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const id=req.body?.userId !== undefined ? req.body.userId : throwError("Admin/notifyUser:userId is not defined");
-    const mes=req.body?.message !== undefined &&  req.body.message.trim() && req.body.message.length <= 255? req.body.message : throwError("Admin/notifyUser:mes is not defined or too long");
+    const mes=typeof req.body.message === "string" &&  req.body.message.trim() && req.body.message.length <= 255? req.body.message : throwError("Admin/notifyUser:mes is not defined or too long");
     const userId = parseInt(id, 10);
     if (!Number.isInteger(userId)) return res.status(400).json({ error: "Admin/notifyUser:userId non valido." });
     if (!(await User.findByPk(userId, { attributes: ["id"] }))) return res.status(404).json({ error: "utente non trovato." });
@@ -488,7 +495,8 @@ app.post("/register", authLimiter, async (req, res, next) => {
 
     let user;
     try {
-      user = await User.create({ username, passwordHash,birthDate,residence,favourite });
+      user = await User.create({ username:username, passwordHash:passwordHash,
+        birthDate:birthDate,residence:residence,favourite:categorie[favourite]});
     } catch (err) {
       // Il vincolo UNIQUE del database gestisce anche le richieste simultanee
       if (err instanceof Sequelize.UniqueConstraintError) {
@@ -508,7 +516,7 @@ app.post("/login", authLimiter, async (req, res, next) => {
     const { username, password, birthDate, residence, favourite, error } = validateCredentials(req.body);
     if (error) return res.status(400).json({ error });
 
-    const user = await User.findOne({ where: { username },attributes:{exclude: ['passwordHash','createdAt','updatedAt']}});
+    const user = await User.findOne({ where: { username },attributes: ["id", "username", "role", "passwordHash"]});
     const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
     if (!user || !ok) {
@@ -613,7 +621,7 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
     const found=await Mission.findByPk(missionId,{attributes:["id","title","conditions","creator","timed","timeLimit"]});
     if (!found) return res.status(404).json({ error: "missione non trovata." });
-    const userinfo=await User.findByPk(req.user.id,{attributes:["id","birthDate","residence","favourite"]});
+    const userinfo=await User.findByPk(req.user.id,{attributes:["id","birthDate","residence","favourite","accepted"]});
     if (!userinfo) return res.status(404).json({ error: "utente non trovato." });
     const codew = req.body?.userword !==undefined ? req.body.userword : "";
     //console.log(userinfo.birthDate,userinfo.residence,userinfo.favourite);
@@ -621,7 +629,12 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
       //console.log(found.conditions);
       const temp=checkConditions(found.conditions,userinfo,codew);
       const check=await Answer.findOne({where:{userId:req.user.id,answerOf:found.id}})
-      if(!check){return res.status(404).json({ error: "missione già completata" });}
+      if(check){
+        userinfo.accepted=userinfo.accepted.filter((elem)=> elem.missionId!=found.id);
+        userinfo.changed("accepted", true);
+        await userinfo.save();
+        return res.status(400).json({ error: "già si è partecipati a questa missione" });
+      }
       if(temp){
         let deadline;
         if(found.timed){
@@ -630,6 +643,7 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
         }else{
           deadline="";
         }
+        await Answer.create({timeLimit:deadline,userId:req.user.id,answerOf:found.id});
         //aggiunge missione a accepted senza duplicati
         const [, aggiornati] = await sequelize.query(
           `UPDATE "Users"
@@ -641,7 +655,6 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
         );
         if (aggiornati === 0) return res.status(409).json({ error: "duplicate" });
         
-        await Answer.create({timeLimit:deadline,userId:req.user.id,answerOf:found.id});
         await sendNotifToDB(req.user.id,`Missione:"${found.title}" accettata`,0);  
         return res.status(200).json({ timeLeft:found.timeLimit })
       }else{
@@ -707,7 +720,10 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
       return res.status(400).json({ error: "missionId non valido." });
     };
     let userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
-    if (!userinfo)return res.status(404).json({ error: "utente non trovato." });
+    if (!userinfo){       
+      await fs.unlink(req.file.path);
+      return res.status(404).json({ error: "utente non trovato." });
+    }
 
     let temp=userinfo.accepted.filter((elem)=> elem.missionId==missionId);
     if(temp.length<=0){
@@ -747,8 +763,8 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
     if (scaduta) {
       await fs.unlink(req.file.path).catch(() => {});
       if (tl !== "timeout") {
-        await Answer.update({ timeLimit: "timeout" }, { where: { id: answer.id } });
-        if(result[0] == 0) {return res.status(404).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        const ret=await Answer.update({ timeLimit: "timeout" }, { where: { id: answer.id } });
+        if(ret[0] == 0) {return res.status(404).json({ error: "non è stato possibile aggiornare stato della risposta" });}
         const r = await abandon(answer.userId, answer.answerOf, "failed");
         if (!r.error) await sendNotifToDB(answer.userId, `"${mission.title}" è scaduta`, -1);
       }
@@ -780,23 +796,27 @@ app.put("/AreaPersonale/missioniCreate/:answerId/accept", requireAuth, async (re
     const answer = await Answer.findByPk(answerId);
     if (!answer) return res.status(404).json({ error: "risposta non trovata." });
     if(answer.timeLimit=="delivered"){
-    const mission = await Mission.findByPk(answer.answerOf);
-    if (!mission) return res.status(404).json({ error: "missione non trovata." });
+      const mission = await Mission.findByPk(answer.answerOf);
+      if (!mission) return res.status(404).json({ error: "missione non trovata." });
       if(mission.creator==req.user.id && answer.answerOf==mission.id){
         const result =await abandon(answer.userId,answer.answerOf,"completed");
         if(result?.error){return res.status(409).json({ error: "missione non accettata." });}
-        await User.increment("points", { by: mission.points, where: { id: answer.userId } });    
-        await answer.destroy();
+        await User.increment("points", { by: mission.points, where: { id: answer.userId } });
+        if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa 
+        //await answer.destroy();
         await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è corretta`,1);
         return res.json(result);
       }else{
         return res.status(403).json({ error: "not authorized" });
       }
+    }else{
+      return res.status(409).json({ error: "risposta non ancora consegnata." })
     }
   }catch(err){
     next(err);
   }
-});
+});//vedere cosa fa
+//se si vuole che cancellino la entry in answer rimuovere il commento
 
 app.put("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async (req, res, next) => {
   try{
@@ -804,20 +824,26 @@ app.put("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async (re
     if (!Number.isInteger(answerId)) return res.status(400).json({ error: "answerId non valido." });
     const answer = await Answer.findByPk(answerId);
     if (!answer) return res.status(404).json({ error: "risposta non trovata." });
-    const mission = await Mission.findByPk(answer.answerOf);
-    if (!mission) return res.status(404).json({ error: "missione non trovata." });
-    if(mission.creator==req.user.id && answer.answerOf==mission.id){
-      await answer.destroy();
-      const result =await abandon(answer.userId,answer.answerOf,"failed");
-      if(!result.error){await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è sbagliata`,-1);}
-      return res.json(result);
+    if(answer.timeLimit=="delivered"){
+      const mission = await Mission.findByPk(answer.answerOf);
+      if (!mission) return res.status(404).json({ error: "missione non trovata." });
+      if(mission.creator==req.user.id && answer.answerOf==mission.id){
+        const result =await abandon(answer.userId,answer.answerOf,"failed");
+        if(!result.error){await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è sbagliata`,-1);}
+        if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa
+        //await answer.destroy();
+        return res.json(result);
+      }else{
+        return res.status(403).json({ error: "not authorized" });
+      }
     }else{
-      return res.status(403).json({ error: "not authorized" });
+      return res.status(409).json({ error: "risposta non ancora consegnata." })
     }
   }catch(err){
     next(err);
   }
 });
+//se si vuole che cancellino la entry in answer rimuovere il commento
 /*
 app.get("/AreaPersonale/missioniCreate/:missionId/:answerId", requireAuth, async (req, res, next) => {
   try {
@@ -841,8 +867,9 @@ app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res
     const mission = await Mission.findByPk(missionId);
     if (!mission) return res.status(404).json({ error: "missione non trovata." });
     if(mission.creator==req.user.id){
-      const answer = await Answer.findAll({attributes: {exclude: ['createdAt','updatedAt']},where:{answerOf:missionId}});
+      const answer = await Answer.findAll({attributes: {exclude: ['createdAt','updatedAt','filename']},where:{ answerOf: missionId, timeLimit: "delivered" }});
       if (answer.length===0) return res.status(404).json({ error: "non ci sono risposte." });
+      //servire la foto della risposta
       return res.json(answer);
     }else{
       return res.status(403).json({ error: "not authorized" });
@@ -850,7 +877,7 @@ app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res
   } catch (err) {
     next(err);
   }
-});
+});//servire la foto della risposta
 
 app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => {
   try{
@@ -869,8 +896,7 @@ app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => 
 
 app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) => {
   try{
-    const pagestr=req.query?.page !== undefined ? req.query.page : 0;
-    let page = parseInt(pagestr, 10);
+    let page = parseInt(req.query?.page, 10);
     if(!Number.isInteger(page) || page < 0){page=0;}
     const userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
     if (!userinfo) {return res.status(404).json({ error: "utente inesistente." });}
@@ -892,6 +918,7 @@ app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) 
     const answers = await Answer.findAll({ where: { userId: req.user.id, answerOf: ids }, attributes: ["answerOf", "timeLimit"] });
     const deadlines = new Map(answers.map((a) => [a.answerOf, a.timeLimit]));
 
+    const expired = [];
     const missions =rest.map((m) => {
       const plain = m.toJSON();
       plain.state = userinfo.accepted.find((el) => el.missionId === m.id)?.status;
@@ -900,12 +927,13 @@ app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) 
       if (m.timed && dl && dl !== "delivered") {
         plain.secondsLeft = dl === "timeout" ? 0 : Math.max(0, Math.floor((new Date(dl).getTime() - Date.now()) / 1000));
       }
-      if(plain.secondsLeft===0){
-        const result1 =abandon(req.user.id,m.id,"failed");
-        if(!result1.error){sendNotifToDB(req.user.id,`"${m.title}" è scaduta`,-1);}
-      }
+      if (plain.state === "accepted" && plain.secondsLeft === 0) {expired.push(m)};
       return plain;
     });
+    for (const m of expired) {
+      const r = await abandon(req.user.id, m.id, "failed");
+      if (!r.error) await sendNotifToDB(req.user.id, `"${m.title}" è scaduta`, -1);
+    }
     return res.json({ missions });
   }catch(err){
     next(err);
@@ -914,8 +942,11 @@ app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) 
 
 app.delete("/AreaPersonale/missioniAccettate/abandon",requireAuth, async (req, res, next) =>{//id utente, id missione, condozioni di partecipazione
   try{
-    const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError("missionId is not defined");
+    const missionId = parseInt(req.query?.missionId, 10);
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    const usr=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
+    const found=usr.accepted.filter((elem)=> elem.missionId==missionId);
+    if(found.status=="pending"){return res.status(400).json({ error: "risposta già mandata." })}
     const result= await abandon(req.user.id,missionId,"failed");
 
     const mission =await Mission.findByPk(missionId,{attributes:["id","title"]});
@@ -925,20 +956,20 @@ app.delete("/AreaPersonale/missioniAccettate/abandon",requireAuth, async (req, r
   }catch(err){
     next(err);
   }
-});
+});//chiedere se     const pagestr=req.query?.page !== undefined ? req.query.page : 0; è necessario
 //il client mette nei campi non modificati gli stessi valori 
 app.put("/AreaPersonale/changeInfo",requireAuth, async (req, res, next) =>{//id utente, id missione, condozioni di partecipazione
   try{
     const birthDate = req.body?.birthDate !== undefined ? req.body.birthDate : null;
     const residence = req.body?.residence !== undefined ? req.body.residence : null;
-    const favourite = req.body?.favourite !== undefined && req.body?.favourite>-1 && req.body?.favourite<categorie.length? req.body.favourite : null;
+    const favourite = Number.isInteger(req.body?.favourite) && req.body?.favourite>-1 && req.body?.favourite<categorie.length? req.body.favourite : null;
     const user=await User.findByPk(req.user.id,{attributes:["id","birthDate","residence","favourite"]});//.then(resolve, reject){};
     if (!user) {
       return res.status(500).json({ error:"couldn't find row to update" })
     }
     if(birthDate){user.birthDate=birthDate}
     if(residence){user.residence=residence}
-    if(favourite){user.favourite=favourite}
+    if(favourite!=null){user.favourite=categorie[favourite]}
     await user.save();
     return res.status(200).json({ result:"done" })
   }catch(err){
@@ -1032,4 +1063,4 @@ async function start() {
   }
 }
 
-start();
+await start();
