@@ -278,7 +278,7 @@ Tutte le rotte accettano e restituiscono JSON, tranne l'invio della risposta (`m
 | DELETE | `/AreaPersonale/missioniAccettate/abandon`       | Login    | Abbandona una missione accettata                                 |
 | GET    | `/AreaPersonale/missioniAccettate?page=`         | Login    | Missioni accettate e relativi stati                              |
 | GET    | `/AreaPersonale/missioniCreate?page=`            | Login    | Missioni create dall'utente                                      |
-| GET    | `/AreaPersonale/missioniCreate/:missionId`       | Login    | Risposte ricevute per una propria missione                       |
+| GET    | `/AreaPersonale/missioniCreate/:missionId?page=` | Login    | Risposte ricevute per una propria missione                       |
 | GET    | `/AreaPersonale/getMission?missionId=&answer=`   | Login    | Dettaglio di una missione, può restituire la risposta associata  |
 | GET    | `/AreaPersonale/getInfo`                         | Login    | Informazioni personali dell'utente                               |
 | DELETE | `/AreaPersonale/deleteMission?missionId=`        | Login    | Cancella la missione con l'id dato                               |
