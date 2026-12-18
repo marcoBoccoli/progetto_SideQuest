@@ -1,7 +1,3 @@
-/* Installazione:
- *   npm install express express-session sequelize pg pg-hstore \
- *               connect-session-sequelize bcryptjs helmet express-rate-limit
- */
 'use strict'
 import express from "express";
 import fs from "fs/promises";
@@ -10,15 +6,12 @@ import dotenv from "dotenv";
 import session from "express-session";
 import path from "path";
 import multer from "multer";
-import {rateLimit} from "express-rate-limit";/*
-import {throwError,abandon,startSession,destroySession,sendNotifToDB,ValidationError} from "./funzioni ausiliarie/varie.js"
-import {checkConditions} from "./funzioni ausiliarie/checkMissionConditions"
-import {requireAdmin,requireAuth} from "./funzioni ausiliarie/authentication"
-import {validateMissionInfo,validateCredentials} from "./funzioni ausiliarie/infoValidation"*/
+import {rateLimit} from "express-rate-limit";
 import { Sequelize,DataTypes, Op,QueryTypes  } from "sequelize";
 import connectSequelizeStore from "connect-session-sequelize";
 
-export class ValidationError extends Error {}
+class ValidationError extends Error {}
+class ConflictError extends Error {}
 
 const categorie= ['Quiz','Cultura locale','Cibo','Fuori casa','Animali','Piante','Arte'];
 const ruoli = ["User", "Admin"];
@@ -302,7 +295,7 @@ function validateMissionInfo(body) {
     const category = Number.isInteger(body?.category) && body?.category>-1 && body?.category<categorie.length? categorie[body.category] : throwError("category is not defined");
     const objectives = body?.objectives !== undefined ? body.objectives : throwError("objectives is not defined");
     const timed = typeof body?.timed === "boolean"? body.timed : throwError("timed is not defined");
-    const timeLimit = typeof body?.timeLimit !== "number" && timed? body.timeLimit : null;
+    const timeLimit = timed && Number.isInteger(body.timeLimit) && body.timeLimit > 0 ? body.timeLimit : null;
     const placeLat = typeof body?.placeLat === "number" ? body.placeLat : throwError("placeLat is not defined");
     const placeLng = typeof body?.placeLng === "number" ? body.placeLng : throwError("PlaceLng is not defined");
     const conditions = body?.conditions !== undefined ? body.conditions : throwError("conditions is not defined");
@@ -639,7 +632,7 @@ app.get("/Missioni/search",requireAuth, async (req, res, next) =>{
   }
 });
 // crea una nuova missione dati una serie di informazioni
-app.post("/Missions/createNew", requireAuth, async (req, res, next) => {
+app.post("/Missioni/createNew", requireAuth, async (req, res, next) => {
   try {
     const creator = req.user?.id;
     const { title, description,points, category, objectives, timed, timeLimit, placeLat, placeLng, conditions, error } = 
@@ -659,7 +652,7 @@ app.post("/Missions/createNew", requireAuth, async (req, res, next) => {
 //accetta una missiione dalla lista di quelle visibili in Missions, controlla che esista, controlla che l'utente 
 //soddisfi le condizioni di partecipazione, calcola la deadline in , crea entry in Answer, aggiorna il accepted in Users con 
 //lo stato e l'id della missione e manda notifica dell'accettazione
-app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, id missione, condozioni di partecipazione
+app.post("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, id missione, condozioni di partecipazione
   try{
     const missionId=typeof req.body?.missionId === "number"? req.body.missionId : throwError("missionId is not defined");
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
@@ -705,7 +698,7 @@ app.put("/Missioni/accept",requireAuth, async (req, res, next) =>{//id utente, i
         return res.status(200).json({ result:"not qualified" })
       }
     }else{
-      return res.status(404).json({ error:"void" })
+      return res.status(400).json({ error:"ne sei il creatore" })
     }
   }catch(err){
     next(err);
@@ -718,6 +711,8 @@ app.delete("/AreaPersonale/deleteMission", requireAuth, async (req, res, next) =
     const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("missionId is not defined");
     const missionId = parseInt(id, 10);
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    const mission = Mission.findByPk(missionId);
+    if(mission.creator!=req.user.id){return res.status(403).json({ error: "missione non propria" });}
     const answers = await Answer.findAll({where:{answerOf:missionId}});
     answers.forEach((elem)=>fs.unlink(`${UPLOAD_DIR}${elem.filename}`).catch(() => {}));
     const eliminate = await Mission.destroy({ where: { id:missionId,creator:req.user.id} });
@@ -744,7 +739,7 @@ app.delete("/AreaPersonale/deleteNotif", requireAuth, async (req, res, next) => 
 
 app.delete("/AreaPersonale/deleteUser", requireAuth, async (req, res, next) => {
   try {
-    const answers = await Answer.findAll({where:{userInfo:req.user.id}});
+    const answers = await Answer.findAll({where:{userId:req.user.id}});
     answers.forEach((elem)=>fs.unlink(`${UPLOAD_DIR}${elem.filename}`).catch(() => {}));
     const eliminate = await User.destroy({ where: { id:req.user.id} });
     if (eliminate === 0) return res.status(404).json({ error: "Utente non trovata." });
@@ -787,7 +782,7 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
       userinfo.accepted=userinfo.accepted.filter((elem)=> elem.missionId!=missionId);
       userinfo.changed("accepted", true);
       await userinfo.save();
-      failUpload(req, res, 404,"missione non esistente.");
+      return failUpload(req, res, 404,"missione non esistente.");
     }
     const answer=await Answer.findOne({where: {answerOf: missionId,userId:req.user.id}})
     if(!answer){return failUpload(req, res, 404,"non è possibile trovare la risposta" );}
@@ -806,8 +801,8 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
     const scaduta = tl === "timeout" || (tl !== "" && Date.now() > new Date(tl).getTime());
     if (scaduta) {
       if (tl !== "timeout") {
-        const [ret]=await Answer.update({where:{id:answer.id},timeLimit: {[Op.notIn]:["delivered","approved","rejected","timeout"]}});
-        if(ret[0] == 0) {return res.status(500).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        const [ret]=await Answer.update({timeLimit:"timeout"}, {where:{id: answer.id, timeLimit: tl}});
+        if(ret == 0) {return res.status(500).json({ error: "non è stato possibile aggiornare stato della risposta" });}
         const r = await abandon(answer.userId, answer.answerOf, "failed");
         if (!r.error) await sendNotifToDB(answer.userId, `"${mission.title}" è scaduta`, -1);
       }
@@ -892,9 +887,9 @@ app.delete("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async 
         const result =await abandon(answer.userId,answer.answerOf,"failed");
         if(result?.error){return res.status(409).json({ error: "errore durante l'attribuzione dell'esito" });}
         if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa
-        const [ret]=await answer.update({ timeLimit: "rejected" });
-        if(ret[0] == 0) {return res.status(500).json({ error: "non è stato possibile aggiornare stato della risposta" });}
-        await answer.destroy();//per permettere all'utente di riprovare
+        await answer.update({ timeLimit: "rejected" });
+        //if(ret[0] == 0) {return res.status(500).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        //await answer.destroy();//per permettere all'utente di riprovare
         await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è sbagliata`,-1);
         return res.json(result);
       }else{
@@ -962,6 +957,7 @@ app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res
     if (found.length===0) return res.status(404).json({ error: "non ci sono risposte." });
     let answers =[];
     found.forEach((elem)=>{answers.push({
+      id: elem.id,
       text: elem.text,
       imageUrl: `/AreaPersonale/missioniCreate/${elem.answerOf}/${elem.id}/image`,
     });})
@@ -1099,7 +1095,7 @@ app.get("/AreaPersonale/getMission", requireAuth, async (req, res, next) => {
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
     const found=await Mission.findByPk(missionId,{attributes: {exclude: ['createdAt','updatedAt']}});
     if (!found) return res.status(404).json({ error: "missione non trovata." });
-    if(found.creator!=req.user.id)return res.status(400).json({ error: "missione non valida." });
+    if(found.creator!=req.user.id)return res.status(403).json({ error: "missione non propria" });
     /*let answer;
     if(relatedAnswer){
       answer=await Answer.findOne({where:{userId:req.user.id,answerOf:missionId}})

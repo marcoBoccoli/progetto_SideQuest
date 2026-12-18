@@ -58,17 +58,11 @@ NODE_ENV=....
 | `DB_SSL`        | No           | Metti `true` per database ospitati che richiedono SSL                 |
 | `NODE_ENV`      | No           | Con `production` il cookie di sessione diventa `secure` (serve HTTPS) |
 
-Per generare un segreto casuale:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-```
-
 Il file `.env` contiene dati riservati: non va mai aggiunto al repository. Nel `.gitignore` devono comparire:
 
 ```
 .env
-uploads/
+backend/uploads/
 node_modules/
 ```
 
@@ -80,7 +74,7 @@ npm start
 
 Il server parte su `http://localhost:3000` (o sulla porta indicata in `PORT`). Al primo avvio crea le tabelle `Users`, `Missions`, `Answers`, `Notifications` e `Sessions`.
 
-Le immagini delle risposte vengono salvate nella cartella `uploads/`, creata automaticamente rispetto alla cartella da cui avvii il server.
+Le immagini delle risposte vengono salvate nella cartella `backend/uploads/`, creata automaticamente rispetto alla cartella da cui avvii il server.
 
 Per spegnere il server premi `Ctrl + C`: chiude le connessioni aperte e il database in modo ordinato.
 
@@ -108,14 +102,14 @@ La password deve avere tra 8 e 128 caratteri.
 POST {{base}}/register
 Content-Type: application/json
 
-{ "username": "admin", "password": "AdminTest123" }
+{ "username": "Admin", "password": "AdminTest123" }
 
 ### Esci
 POST {{base}}/logout
 ```
 
 ```bash
-psql -U postgres -d SideQuest -c "UPDATE \"Users\" SET role = 'admin' WHERE username = 'admin';"
+psql -U postgres -d SideQuest -c "UPDATE \"Users\" SET role = 'Admin' WHERE username = 'admin';"
 ```
 
 **2. Crea l'utente `mario` e due missioni.** 
@@ -157,10 +151,10 @@ Content-Type: application/json
   "category": 1,
   "objectives": [{ "text": "Foto della statua" }],
   "timed": true,
-  "timeLimit": 2028-12-22 01:00:00+01,
+  "timeLimit": 3,
   "placeLat": 40.84,
   "placeLng": 14.25,
-  "conditions": { "codeword": "napoli","birthDate":"1999-01-08","when":"+","residence":"Terzigno","inside":true,"favourite":"3"},
+  "conditions": { "codeword": "napoli","birthDate":"1999-01-08","when":"+","residence":"Terzigno","inside":true,"favourite":3},
 }
 
 ### Esci
@@ -182,7 +176,7 @@ Content-Type: application/json
 GET {{base}}/Missioni/search?wantedCat=-1
 
 ### Accetta la missione 1
-PUT {{base}}/Missioni/accept
+POST {{base}}/Missioni/accept
 Content-Type: application/json
 
 { "missionId": 1, "userword": "" }
@@ -221,7 +215,7 @@ Content-Type: application/json
 GET {{base}}/AreaPersonale/missioniCreate/1
 
 ### Approva la risposta (assegna i punti a giulia)
-PUT {{base}}/AreaPersonale/missioniCreate/1/accept
+DELETE {{base}}/AreaPersonale/missioniCreate/1/accept
 
 ### Notifiche
 GET {{base}}/AreaPersonale/getNotif
@@ -255,10 +249,10 @@ Per vedere il risultato accedi come `giulia` e leggi le sue notifiche con la ste
 - Statistiche (missioni accettate, completate e fallite) e punti accumulati.
 
 **Notifiche**
-- Salvate nel database e consultabili dall'utente (le ultime 50), con possibilità di eliminarle.
+- Salvate nel database e consultabili dall'utente (20 per volta), con possibilità di eliminarle.
 
 **Amministrazione**
-- Ruoli `user` e `admin`, verificati nel backend a ogni richiesta.
+- Ruoli `User` e `Admin`, verificati nel backend a ogni richiesta.
 - L'amministratore può eliminare missioni, risposte e utenti e inviare notifiche agli utenti.
 
 ## Tecnologie
@@ -283,6 +277,6 @@ Scelte principali:
 ## Note e limiti noti
 
 - Le tabelle sono create e aggiornate con `sequelize.sync({ alter: true })`: va bene in sviluppo, ma in produzione conviene usare le migrazioni.///////////
-- Le immagini sono salvate in `uploads/` e il loro nome sul disco è registrato nella tabella `Answers`. Al momento non esiste una rotta per scaricarle.
+- Le immagini sono salvate in `backend/uploads/` e il loro nome sul disco è registrato nella tabella `Answers`.
 - Il server non serve file statici: il frontend va servito a parte.
 - Se il cookie di sessione è `secure` (`NODE_ENV=production`), il sito deve essere servito in HTTPS.

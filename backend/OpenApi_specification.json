@@ -1,0 +1,916 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Api di Side Mission",
+    "version": "1.0.0"
+  },
+  "paths":{
+    "/register":{
+      "post":{
+        "summary": "registra utente, controller",
+        "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "birthDate": {
+                    "type": "string"
+                  },
+                  "residence": {
+                    "type": "string"
+                  },
+                  "favourite": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "username è restituito"
+          },
+          "400": {
+            "description": "errore ricevimento credenziali"
+          },
+          "409": {
+            "description": "Username già registrato"
+          }
+        }
+      }
+    },
+    "/login":{
+      "post":{
+        "summary": "login utente, controller",
+        "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "username è restituito"
+          },
+          "400": {
+            "description": "errore ricevimento credenziali"
+          },
+          "401": {
+            "description": "Credenziali non corrette"
+          }
+        }
+      }
+    },
+    "/Welcome":{
+      "get":{
+        "summary": "pagina di benvenuto, documento",
+        "responses": {
+          "201": {
+            "description": "serve la pagina"
+          },
+          "401": {
+            "description": "utente non autenticato"
+          }
+        }
+      }
+    },
+    "/search":{
+      "get":{
+        "summary": "ricerca missioni, controller",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        },{
+          "name": "wantedCat",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "categoria per cui cercare"
+        }],
+        "responses": {
+          "200": {
+            "description": "lista di missioni"
+          },
+          "400": {
+            "description": "categoria inesistente"
+          }
+        }
+      }
+    },
+    "/logout":{
+      "post":{
+        "summary": "lout per l'utente, controller",
+        "responses": {
+          "401": {
+            "description": "non autenticato"
+          },
+          "200":{
+            "description": "utente è cacciato del sito"
+          }
+        }
+      }
+    },
+    "/Missioni/search":{
+      "get":{
+        "summary": "ricerca missioni, controller",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        },{
+          "name": "wantedCat",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "categoria per cui cercare"
+        }],
+        "responses": {
+          "200": {
+            "description": "lista di missioni"
+          },
+          "400": {
+            "description": "categoria inesistente"
+          }
+        }
+      }
+    },
+    "/Missioni/createNew":{
+      "post":{
+        "summary": "ricerca missioni per utente registrato, controller",
+        "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "points": {
+                    "type": "integer"
+                  },
+                  "category": {
+                    "type": "integer"
+                  },
+                  "objectives": {
+                    "type": "object"
+                  },
+                  "timed": {
+                    "type": "boolean"
+                  },
+                  "timeLimit": {
+                    "type": "integer"
+                  },
+                  "placeLat": {
+                    "type": "number"
+                  },
+                  "placeLng": {
+                    "type": "number"
+                  },
+                  "conditions": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "missione viene creata"
+          },
+          "400": {
+            "description": "errore ricevimento informazioni"
+          }
+        }
+      }
+    },
+    "/Missioni/accept":{
+      "post":{
+          "summary":"accetta missione, controller",
+          "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "missionId": {
+                    "type": "integer"
+                  },
+                  "userword": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses":{
+          "200":{
+            "description":"operazione eseguita o non ci si è qualificati per la missione"
+          },
+          "400":{
+            "description":"id missione non valido"
+          },
+          "404":{
+            "description":"informazioni importanti non trovate"
+          },
+          "409":{
+            "description":"operazione già eseguita per questa missione"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/deleteMission":{
+      "delete":{
+        "summary": "cancella missione, controller",
+        "parameters":[{
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id missione non valido"
+          },
+          "403":{
+            "description":"missione non propria"
+          },
+          "404":{
+            "description":"missione non trovata"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/deleteNotif":{
+      "delete":{
+        "summary": "cancella notifica, controller",
+        "parameters":[{
+          "name": "notifId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id notifica"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id notifica non valido"
+          },
+          "404":{
+            "description":"notifica non trovata"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/deleteUser":{
+      "delete":{
+        "summary": "cancella utente, controller",
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "404":{
+            "description":"utente non trovato"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniAccettate":{
+      "get":{
+        "summary": "lista missioni accettate, store",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        }],
+        "responses":{
+          "200":{
+            "description":"lista di missioni accettate dall'utente"
+          },
+          "404":{
+            "description":"informazioni importanti non trovate"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniCreate":{
+      "get":{
+        "summary": "lista missioni create, store",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        }],
+        "responses":{
+          "200":{
+            "description":"lista di missioni create dall'utente"
+          },
+          "404":{
+            "description":"nessuna missione create"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/changeInfo":{
+      "put":{
+          "summary":"cambia informazioni personali",
+          "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "birthDate": {
+                    "type": "string"
+                  },
+                  "residence": {
+                    "type": "string"
+                  },
+                  "favourite": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "500":{
+            "description":"non è stato potuto cambiare le informazioni"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/modifyMission":{
+      "put":{
+        "summary":"cambia informazioni missione",
+        "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "missionId": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "points": {
+                    "type": "integer"
+                  },
+                  "category": {
+                    "type": "integer"
+                  },
+                  "objectives": {
+                    "type": "object"
+                  },
+                  "timed": {
+                    "type": "boolean"
+                  },
+                  "timeLimit": {
+                    "type": "integer"
+                  },
+                  "placeLat": {
+                    "type": "number"
+                  },
+                  "placeLng": {
+                    "type": "number"
+                  },
+                  "conditions": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"errore ricevimento informazioni"
+          },
+          "404":{
+            "description":"missione non esiste"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/getMission":{
+      "get":{
+        "summary": "prende infomazioni di una missione, controller",
+        "parameters":[{
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"infomazioni di una missione"
+          },
+          "404":{
+            "description":"nessuna missione trovate"
+          },
+          "400":{
+            "description":"informazioni non valide"
+          },
+          "403":{
+            "description":"missione non propria"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/getInfo":{
+      "get":{
+        "summary": "prende infomazioni personali dell'utente, controller",
+        "responses":{
+          "200":{
+            "description":"informazioni personali restituite"
+          },
+          "500":{
+            "description":"utente non trovato"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/getNotif":{
+      "get":{
+        "summary": "prende infomazioni di varie notifiche, controller",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniCreate/:missionId":{
+      "get":{
+        "summary": "prende le risposte alla missione, store",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        },
+        {
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"informazione non valida"
+          },
+          "403":{
+            "description":"non autorizzato"
+          },
+          "404":{
+            "description":"infomazioni non trovate"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniCreate/:missionId/:answerId/image":{
+      "get":{
+        "summary": "prende la foto allegata alla risposta, documento",
+        "parameters":[{
+          "name": "answerId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id risposta"
+        },
+        {
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "404":{
+            "description":"file non trovate"
+          },
+          "500":{
+            "description":"file non disponibile"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniCreate/:answerId/reject":{
+      "delete":{
+        "summary": "segna risposta come sbagliata, controller",
+        "parameters":[{
+          "name": "answerId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id risposta"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id risposta non valido"
+          },
+          "404":{
+            "description":"elementi non trovati"
+          },
+          "409":{
+            "description":"risposta non ancora consegnata"
+          },
+          "403":{
+            "description":"non autorizzato"
+          },
+          "500":{
+            "description":"non ha aggiornato la risposta"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniCreate/:answerId/accept":{
+      "delete":{
+        "summary": "segna risposta come corretta, controller",
+        "parameters":[{
+          "name": "answerId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id risposta"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id risposta non valido"
+          },
+          "404":{
+            "description":"elementi non trovat"
+          },
+          "409":{
+            "description":"risposta già valutata"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/sendAnswer/:missionId":{
+      "post":{
+        "summary": "manda risposta alla missione, controller",
+        "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "text": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters":[{
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "201":{
+            "description":"done"
+          },
+          "500":{
+            "description":"risposta non aggiornata"
+          },
+          "404":{
+            "description":"elementi non trovati"
+          },
+          "400":{
+            "description":"immagine mancante o tipo non valido"
+          },
+          "409":{
+            "description":"risposta già consegnata"
+          }
+        }
+      }
+    },
+    "/AreaPersonale/missioniAccettate/abandon":{
+      "delete":{
+        "summary": "abbandona missione, controller",
+        "parameters":[{
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"rispsota già mandata o id non valido"
+          },
+          "404":{
+            "description":"misisone non trovata"
+          }
+        }
+      }
+    },
+    "/Admin/getMissions":{
+      "get":{
+        "summary": "restituisce un elenco delle missioni nel database, controller",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        },
+        {
+          "name": "title",
+          "schema":{
+            "type":"string"
+          },
+          "required": false,
+          "description": "titolo di una missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "404":{
+            "description":"missioni non trovate"
+          }
+        }
+      }
+    },
+    "/Admin/getUsers":{
+      "get":{
+        "summary": "restituisce un elenco di utenti nel database, controller",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        },
+        {
+          "name": "userId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "id utente"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "500":{
+            "description":"utenti non trovati"
+          }
+        }
+      }
+    },
+    "/Admin/getAnswers":{
+      "get":{
+          "summary": "restituisce un elenco delle risposte nel database, controller",
+        "parameters":[{
+          "name": "page",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "paginazione"
+        },
+        {
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": false,
+          "description": "id missione relavita alla risposta"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "404":{
+            "description":"risposte non trovate"
+          }
+        }
+      }
+    },
+    "/Admin/deleteMission":{
+      "delete":{
+        "summary": "cancella missione da admin, controller",
+        "parameters":[{
+          "name": "missionId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id missione"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id non valido"
+          },
+          "404":{
+            "description":"missione non trovata"
+          }
+        }
+      }
+    },
+    "/Admin/deleteUser":{
+      "delete":{
+        "summary": "cancella utente da admin, controller",
+        "parameters":[{
+          "name": "userId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id utente"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id non valido"
+          },
+          "404":{
+            "description":"utente non trovata"
+          }
+        }
+      }
+    },
+    "/Admin/deleteAnswer":{
+      "delete":{
+        "summary": "cancella risposta da admin, controller",
+        "parameters":[{
+          "name": "answerId",
+          "schema":{
+            "type":"integer"
+          },
+          "required": true,
+          "description": "id risposta"
+        }],
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "400":{
+            "description":"id non valido"
+          },
+          "404":{
+            "description":"risposta non trovata"
+          }
+        }
+      }
+    },
+    "/Admin/notifyUser":{
+      "post":{
+        "summary": "manda una notifica ad un utente, controller",
+        "requestBody":{
+          "description":"informazioni necessarie",
+          "required": true, 
+          "content":{
+            "application/json":{
+              "schema":{
+                "type": "object",
+                "properties":{
+                  "userId": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses":{
+          "200":{
+            "description":"done"
+          },
+          "404":{
+            "description":"utente non trovato"
+          }
+        }
+      }
+    }
+  }
+}
