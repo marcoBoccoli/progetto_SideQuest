@@ -32,6 +32,8 @@ const IS_PROD = process.env.NODE_ENV === "production";
 const UPLOAD_DIR = "backend/uploads/";
 const UPLOAD_ROOT = path.resolve(UPLOAD_DIR);
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const IMAGE_EXT = [".jpg", ".jpeg", ".png", ".webp"];
+
 
 if (!DATABASE_URL) {
   console.error("Errore: imposta DATABASE_URL.");
@@ -99,7 +101,7 @@ export const Mission = sequelize.define(
     conditions: { type: DataTypes.JSON, allowNull: true,defaultValue:{}},
   },
   { tableName: "Missions" }
-);
+);//timeLimit è in ore qui
 //tabella delle risposte
 export const Answer = sequelize.define(
   "Answer",
@@ -141,27 +143,17 @@ const app = express();
 const upload = multer({
   dest: UPLOAD_DIR,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
-  fileFilter: function(req, file, cb) {
-    checkFileType(file, cb);
-  }
+    fileFilter(req, file, cb) {
+    const okExt = IMAGE_EXT.includes(path.extname(file.originalname).toLowerCase());
+    const okMime = IMAGE_TYPES.includes(file.mimetype);
+    if (okExt && okMime) return cb(null, true);
+    cb(new ValidationError("Sono ammesse solo immagini JPEG, PNG o WebP."));
+  },
 });
 //vedere se è corretto
-// Check file type
-function checkFileType(file, cb) {
-  //const filetypes = /jpeg|jpg|png|gif/;
-  const extname = IMAGE_TYPES.includes(path.extname(file.originalname).toLowerCase());
-  const mimetype = filetypes.test(file.mimetype);
-
-  if (mimetype && extname) {
-    return cb(null, true);
-  } else {
-    cb('Error: Images only! (jpeg, jpg, webp)');
-  }
-}
 
 // Necessario dietro a un reverse proxy per far funzionare i cookie "secure"
 if (IS_PROD) app.set("trust proxy", 1);
-
 
 app.use(express.json({ limit: "20kb" }));//ricordati che questo limita il peso della richiesta
 
@@ -274,8 +266,8 @@ function validateCredentials(body) {
   } //questo controlli sono da spostare nel frontend
   return { username, password, birthDate, residence, favourite };
 }
-async function abandon(userId,misToDelete,field){
-  const userinfo=await User.findByPk(userId,{attributes:["id","accepted"]});
+async function abandon(userId,misToDelete,field,t=null){
+  const userinfo=await User.findByPk(userId,{attributes:["id","accepted"], transaction: t});
   if (!userinfo) return { error: "utente non trovato." };
   const temp=userinfo.accepted.filter(elem => elem.missionId ==misToDelete);
   if(temp.length>0){
@@ -292,7 +284,7 @@ async function abandon(userId,misToDelete,field){
            to_jsonb(GREATEST(COALESCE((stats->:campo)::int, 0) + CAST(:delta AS INTEGER), 0))
          )
       WHERE id = :userId`,
-    { replacements: { missionId:misToDelete,userId: userId,delta:1,campo:field}, type: QueryTypes.UPDATE }
+    { replacements: { missionId:misToDelete,userId: userId,delta:1,campo:field}, type: QueryTypes.UPDATE, transaction: t }
     );
     //if (aggiornati === 0) return { error: "duplicate" };
     return { result:"done" }
@@ -310,7 +302,7 @@ function validateMissionInfo(body) {
     const category = Number.isInteger(body?.category) && body?.category>-1 && body?.category<categorie.length? categorie[body.category] : throwError("category is not defined");
     const objectives = body?.objectives !== undefined ? body.objectives : throwError("objectives is not defined");
     const timed = typeof body?.timed === "boolean"? body.timed : throwError("timed is not defined");
-    const timeLimit = body?.timeLimit !== undefined && timed ? body.timeLimit : null;
+    const timeLimit = typeof body?.timeLimit !== "number" && timed? body.timeLimit : null;
     const placeLat = typeof body?.placeLat === "number" ? body.placeLat : throwError("placeLat is not defined");
     const placeLng = typeof body?.placeLng === "number" ? body.placeLng : throwError("PlaceLng is not defined");
     const conditions = body?.conditions !== undefined ? body.conditions : throwError("conditions is not defined");
@@ -346,6 +338,27 @@ async function sendNotifToDB(userId,message,status){
 token e il segreto a res.user, ciò rende sub e email accessibili dal resto 
 del codice dopo il middleware
 */
+async function getViewableAnswer(req, res) {///////////////
+  const missionId = parseInt(req.params.missionId, 10);
+  const answerId = parseInt(req.params.answerId, 10);
+  if (!Number.isInteger(missionId) || !Number.isInteger(answerId)) {
+    res.status(400).json({ error: "id non valido." });
+    return null;
+  }
+  const answer = await Answer.findOne({
+    where: { id: answerId, answerOf: missionId, timeLimit: "delivered" },
+  });
+  if (!answer || !answer.filename) {
+    res.status(404).json({ error: "Non trovata." });
+    return null;
+  }
+  const mission = await Mission.findByPk(missionId, { attributes: ["id", "creator"] });
+  if (!mission || mission.creator !== req.user.id) {
+    res.status(403).json({ error: "not authorized" });
+    return null;
+  }
+  return answer;
+}
 
 async function requireAuth(req, res, next) {
   try {
@@ -392,6 +405,8 @@ app.delete("/Admin/deleteMission", requireAuth, requireAdmin, async (req, res, n
     const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("Admin/deleteMission:missionId is not defined");
     const missionId = parseInt(id, 10);
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "Admin/deleteMission:missionId non valido." });
+    const answers = await Answer.findAll({where:{answerOf:missionId}});
+    answers.forEach((elem)=>fs.unlink(`${UPLOAD_DIR}${elem.filename}`).catch(() => {}));
     const eliminate = await Mission.destroy({ where: { id:missionId } });
     if (eliminate === 0) return res.status(404).json({ error: "Admin/deleteMission:Missione non trovata." });
     res.json({ result: "done" });
@@ -467,6 +482,8 @@ app.delete("/Admin/deleteUser", requireAuth, requireAdmin, async (req, res, next
     const userId = parseInt(id, 10);
     if(userId==req.user.id){ return res.status(400).json({ error: "Admin/deleteUser:non puoi eliminare te stesso." });}
     if (!Number.isInteger(userId)) return res.status(400).json({ error: "Admin/deleteUser:userId non valido." });
+    const answers = await Answer.findAll({where:{userId:userId}});
+    answers.forEach((elem)=>fs.unlink(`${UPLOAD_DIR}${elem.filename}`).catch(() => {}));
     const eliminate = await User.destroy({ where: { id:userId } });
     if (eliminate === 0) return res.status(404).json({ error: "Admin/deleteUser:Missione non trovata." });
     res.json({ result: "done" });
@@ -487,7 +504,7 @@ app.get("/Admin/getUsers", requireAuth, requireAdmin, async (req, res, next) => 
     }else{
       found = await User.findAll({ where: { username:username },attributes: { exclude: ["passwordHash"] },limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     }
-    if (found.length===0) return res.status(404).json({ error: "Admin/getUsers:utente/i inesistente/i" });
+    if (found.length===0) return res.status(500).json({ error: "Admin/getUsers:utente/i inesistente/i" });
     res.json({found});
   } catch (err) {
     next(err);
@@ -529,7 +546,7 @@ app.post("/register", authLimiter, async (req, res, next) => {
       throw err;
     }
     await startSession(req, user);
-    res.status(201).json({ id: user.id, username: user.username });
+    res.status(201).json({ username: user.username });
   } catch (err) {
     next(err);
   }
@@ -550,7 +567,7 @@ app.post("/login", authLimiter, async (req, res, next) => {
     if(user.role=="Admin"){/*reindirizzare l'admin*/}
 
     await startSession(req, user);
-    res.json({ id: user.id, username: user.username });
+    res.status(201).json({ username: user.username });
   } catch (err) {
     next(err);
   }
@@ -585,14 +602,14 @@ app.post("/logout", requireAuth, async (req, res, next) => {
   try {
     await destroySession(req); // elimina la riga dalla tabella Sessions
     res.clearCookie("sid");//session id
-    res.json({ ok: true });//aggiungere {domain:...} o {path:...} se ambe due sono diversi da quelli di default (localhost e /)
+    res.status(200).json({ ok: true });//aggiungere {domain:...} o {path:...} se ambe due sono diversi da quelli di default (localhost e /)
   } catch (err) {
     next(err);
   }
 });
 
 app.get("/Welcome", requireAuth, (req, res) => {
-  res.json({ id: req.user.id, username: req.user.username });
+  res.status(201).json({ username: req.user.username });
 });
 
 //da una lista di missioni escludendo quelle create dal client chiamante, in caso si mandi un parametro di ricerca, filtrerà per esso
@@ -701,13 +718,16 @@ app.delete("/AreaPersonale/deleteMission", requireAuth, async (req, res, next) =
     const id=req.query?.missionId !== undefined ? req.query.missionId : throwError("missionId is not defined");
     const missionId = parseInt(id, 10);
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
+    const answers = await Answer.findAll({where:{answerOf:missionId}});
+    answers.forEach((elem)=>fs.unlink(`${UPLOAD_DIR}${elem.filename}`).catch(() => {}));
     const eliminate = await Mission.destroy({ where: { id:missionId,creator:req.user.id} });
     if (eliminate === 0) return res.status(404).json({ error: "Missione non trovata." });
-    res.json({ result: "done" });
+    res.status(200).json({ result: "done" });
   } catch (err) {
     next(err);
   }
 });
+
 //cancella una notifica
 app.delete("/AreaPersonale/deleteNotif", requireAuth, async (req, res, next) => {
   try{
@@ -716,11 +736,24 @@ app.delete("/AreaPersonale/deleteNotif", requireAuth, async (req, res, next) => 
     if (!Number.isInteger(notifId)) return res.status(400).json({ error: "notifId non valido." });
     const eliminato = await Notification.destroy({where:{id:notifId,notifFor:req.user.id}});
     if (eliminato === 0) return res.status(404).json({ error: "Notifica non trovata." });
-    return res.json({result:"done"});
+    return res.status(200).json({result:"done"});
   }catch(err){
     next(err);
   }
 });
+
+app.delete("/AreaPersonale/deleteUser", requireAuth, async (req, res, next) => {
+  try {
+    const answers = await Answer.findAll({where:{userInfo:req.user.id}});
+    answers.forEach((elem)=>fs.unlink(`${UPLOAD_DIR}${elem.filename}`).catch(() => {}));
+    const eliminate = await User.destroy({ where: { id:req.user.id} });
+    if (eliminate === 0) return res.status(404).json({ error: "Utente non trovata." });
+    res.status(200).json({ result: "done" });
+  } catch (err) {
+    next(err);
+  }
+});
+
 //restituisce 20 notifiche alla volta
 app.get("/AreaPersonale/getNotif", requireAuth, async (req, res, next) => {
   try{
@@ -728,7 +761,7 @@ app.get("/AreaPersonale/getNotif", requireAuth, async (req, res, next) => {
     let page = parseInt(pagestr, 10);
     if(!Number.isInteger(page) || page < 0){page=0;}
     const found = await Notification.findAll({where:{notifFor:req.user.id}, order:[["createdAt","DESC"]],limit:20,offset: page*20});
-    return res.json({found});
+    return res.status(200).json({found});
   }catch(err){
     next(err);
   }
@@ -739,15 +772,15 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
   try{
     if (!req.file) return res.status(400).json({ error: "Immagine mancante o tipo non valido." });
     const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-    if (text.length > 1000) {failUpload(req, res, 400, "Testo troppo lungo (max 1000 caratteri)." );}
+    if (text.length > 1000) {return failUpload(req, res, 400, "Testo troppo lungo (max 1000 caratteri)." );}
     const missionId = parseInt(req.params.missionId, 10);
-    if (!Number.isInteger(missionId)) {failUpload(req, res, 400, "missionId non valido."  );};
+    if (!Number.isInteger(missionId)) {return failUpload(req, res, 400, "missionId non valido."  );};
     let userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
-    if (!userinfo){failUpload(req, res, 404,"utente non trovato.");}
+    if (!userinfo){return failUpload(req, res, 404,"utente non trovato.");}
 
     let temp=userinfo.accepted.filter((elem)=> elem.missionId==missionId);
-    if(temp.length<=0){failUpload(req, res, 400,"non è possibile mandare una risposta a una missione non accettata");}
-    if(temp[0].status=="pending"){failUpload(req, res, 400,"hai già mandato una risposta");}
+    if(temp.length<=0){return failUpload(req, res, 400,"non è possibile mandare una risposta a una missione non accettata");}
+    if(temp[0].status=="pending"){return failUpload(req, res, 400,"hai già mandato una risposta");}
     
     const mission = await Mission.findOne({where:{id:missionId,creator:{[Op.ne]:req.user.id}}});
     if(!mission){      
@@ -757,7 +790,7 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
       failUpload(req, res, 404,"missione non esistente.");
     }
     const answer=await Answer.findOne({where: {answerOf: missionId,userId:req.user.id}})
-    if(!answer){failUpload(req, res, 404,"non è possibile trovare la risposta" );}
+    if(!answer){return failUpload(req, res, 404,"non è possibile trovare la risposta" );}
     /*
     if(answer.timeLimit!="timeout"){
       if(Date.now()>new Date(answer.timeLimit)){
@@ -769,18 +802,19 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
       }
     }*/
     const tl = answer.timeLimit;
-    const scaduta = tl === "timeout" || (tl !== "" && tl !== "delivered" && Date.now() > new Date(tl).getTime());
+    if (["delivered","approved","rejected"].includes(tl)) return failUpload(req, res, 409, "risposta già consegnata.");
+    const scaduta = tl === "timeout" || (tl !== "" && Date.now() > new Date(tl).getTime());
     if (scaduta) {
       if (tl !== "timeout") {
-        const ret=await Answer.update({timeLimit: {[Op.notIn]:["delivered","approved","rejected","timeout"]},where:{id:answer.id}});
-        if(ret[0] == 0) {return res.status(404).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        const [ret]=await Answer.update({where:{id:answer.id},timeLimit: {[Op.notIn]:["delivered","approved","rejected","timeout"]}});
+        if(ret[0] == 0) {return res.status(500).json({ error: "non è stato possibile aggiornare stato della risposta" });}
         const r = await abandon(answer.userId, answer.answerOf, "failed");
         if (!r.error) await sendNotifToDB(answer.userId, `"${mission.title}" è scaduta`, -1);
       }
-      failUpload(req, res, 403,"missione scaduta" );
+      return failUpload(req, res, 403,"missione scaduta" );
     }
     
-    const result=await Answer.update({timeLimit:"delivered",filename: req.file.filename, mimeType: req.file.mimetype,
+    const [result]=await Answer.update({timeLimit:"delivered",filename: req.file.filename, mimeType: req.file.mimetype,
       size: req.file.size,text:text},{where: {id:answer.id}});//sanitizzare il testo
     if(result[0] == 0) {return res.status(404).json({ error: "non è stato possibile mandare la risposta" });}
     for(let i = 0; i < userinfo.accepted.length; i++){
@@ -799,30 +833,45 @@ app.post("/AreaPersonale/sendAnswer/:missionId",[requireAuth,upload.single("imag
 });//sanitizzare il testo
 
 //per accettare una risposta, manda notifica
-app.put("/AreaPersonale/missioniCreate/:answerId/accept", requireAuth, async (req, res, next) => {
+app.delete("/AreaPersonale/missioniCreate/:answerId/accept", requireAuth, async (req, res, next) => {
   try{
     const answerId = parseInt(req.params.answerId, 10);
     if (!Number.isInteger(answerId)) return res.status(400).json({ error: "anserId non valido." });
     const answer = await Answer.findByPk(answerId);
     if (!answer) return res.status(404).json({ error: "risposta non trovata." });
-    if(answer.timeLimit=="delivered"){
-      const mission = await Mission.findByPk(answer.answerOf);
-      if (!mission) return res.status(404).json({ error: "missione non trovata." });
-      if(mission.creator==req.user.id && answer.answerOf==mission.id){
-        const result =await abandon(answer.userId,answer.answerOf,"completed");
-        if(result?.error){return res.status(409).json({ error: "errore durante l'attribuzione dell'esito" });}
-        await User.increment("points", { by: mission.points, where: { id: answer.userId } });
-        if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa 
-        await answer.update({ timeLimit: "approved" });
-        //await answer.destroy();
-        await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è corretta`,1);
-        return res.json(result);
-      }else{
-        return res.status(403).json({ error: "not authorized" });
-      }
+    //if(answer.timeLimit=="delivered"){
+    const mission = await Mission.findByPk(answer.answerOf);
+    if (!mission) return res.status(404).json({ error: "missione non trovata." });
+    //if(mission.creator==req.user.id && answer.answerOf==mission.id){
+    if (mission.creator !== req.user.id || answer.answerOf!==mission.id) return res.status(403).json({ error: "not authorized" });
+    try {
+      await sequelize.transaction(async (t) => {
+        const [n] = await Answer.update(
+          { timeLimit: "approved" },
+          { where: { id: answer.id, timeLimit: "delivered" }, transaction: t }
+        );
+        if (n === 0) throw new ConflictError("risposta già valutata.");
+
+        // 2. effetti, nella stessa transazione: se uno fallisce, torna tutto com'era
+        const r = await abandon(answer.userId, answer.answerOf, "completed", t);
+        if (r.error) throw new ConflictError("missione non più accettata dall'utente.");
+        await User.increment("points", { by: mission.points, where: { id: answer.userId }, transaction: t });
+      });
+    } catch (err) {
+      if (err instanceof ConflictError) return res.status(409).json({ error: err.message });
+      throw err;
+    }
+    if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa 
+    //const [ret]=await answer.update({ timeLimit: "approved" });
+    //await answer.destroy();
+    await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è corretta`,1);
+    return res.json(result);
+    /*}else{
+      return res.status(403).json({ error: "not authorized" });
+    }
     }else{
       return res.status(409).json({ error: "risposta non ancora consegnata." })
-    }
+    }*/
   }catch(err){
     next(err);
   }
@@ -830,7 +879,7 @@ app.put("/AreaPersonale/missioniCreate/:answerId/accept", requireAuth, async (re
 //se si vuole che cancellino la entry in answer rimuovere il commento
 
 //per rifiutare una risposta, manda notifica
-app.put("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async (req, res, next) => {
+app.delete("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async (req, res, next) => {
   try{
     const answerId = parseInt(req.params.answerId, 10);
     if (!Number.isInteger(answerId)) return res.status(400).json({ error: "answerId non valido." });
@@ -843,8 +892,9 @@ app.put("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async (re
         const result =await abandon(answer.userId,answer.answerOf,"failed");
         if(result?.error){return res.status(409).json({ error: "errore durante l'attribuzione dell'esito" });}
         if(answer.filename){await fs.unlink(`${UPLOAD_DIR}${answer.filename}`).catch(() => {});}//vedere cosa fa
-        await answer.update({ timeLimit: "rejected" });
-        //await answer.destroy();
+        const [ret]=await answer.update({ timeLimit: "rejected" });
+        if(ret[0] == 0) {return res.status(500).json({ error: "non è stato possibile aggiornare stato della risposta" });}
+        await answer.destroy();//per permettere all'utente di riprovare
         await sendNotifToDB(answer.userId,`Risposta alla missione:"${mission.title}" è sbagliata`,-1);
         return res.json(result);
       }else{
@@ -858,29 +908,9 @@ app.put("/AreaPersonale/missioniCreate/:answerId/reject", requireAuth, async (re
   }
 });
 //se si vuole che cancellino la entry in answer rimuovere il commento
-async function getViewableAnswer(req, res) {///////////////
-  const missionId = parseInt(req.params.missionId, 10);
-  const answerId = parseInt(req.params.answerId, 10);
-  if (!Number.isInteger(missionId) || !Number.isInteger(answerId)) {
-    res.status(400).json({ error: "id non valido." });
-    return null;
-  }
-  const answer = await Answer.findOne({
-    where: { id: answerId, answerOf: missionId, timeLimit: "delivered" },
-  });
-  if (!answer || !answer.filename) {
-    res.status(404).json({ error: "Non trovata." });
-    return null;
-  }
-  const mission = await Mission.findByPk(missionId, { attributes: ["id", "creator"] });
-  if (!mission || mission.creator !== req.user.id) {
-    res.status(403).json({ error: "not authorized" });
-    return null;
-  }
-  return answer;
-}
+
 // Dati della risposta: testo e indirizzo della foto
-app.get("/AreaPersonale/missioniCreate/:missionId/:answerId", requireAuth, async (req, res, next) => {
+/*app.get("/AreaPersonale/missioniCreate/:missionId/:answerId", requireAuth, async (req, res, next) => {
   try {
     const answer = await getViewableAnswer(req, res);
     if (!answer) return;
@@ -891,7 +921,7 @@ app.get("/AreaPersonale/missioniCreate/:missionId/:answerId", requireAuth, async
   } catch (err) {
     next(err);
   }
-});
+});*/
 //usare <img src="/AreaPersonale/missioniCreate/5/12/image"> nel frontend se stanno sullo stesso host
 // La foto vera e propria, letta da uploads/
 app.get("/AreaPersonale/missioniCreate/:missionId/:answerId/image", requireAuth, async (req, res, next) => {
@@ -920,16 +950,22 @@ app.get("/AreaPersonale/missioniCreate/:missionId/:answerId/image", requireAuth,
 app.get("/AreaPersonale/missioniCreate/:missionId", requireAuth, async (req, res, next) => {
   try {
     const missionId = parseInt(req.params.missionId, 10);
-    const page = parseInt(req.query?.page, 10);
+    let page = parseInt(req.query?.page, 10);
+    if(!Number.isInteger(page) || page < 0){page=0;}
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
 
     const mission = await Mission.findByPk(missionId);
     if (!mission) return res.status(404).json({ error: "missione non trovata." });
     if(mission.creator!=req.user.id){return res.status(403).json({ error: "not authorized" });}
-    const answer = await Answer.findAll({attributes: {exclude: ['createdAt','updatedAt','filename']},
-      where:{ answerOf: missionId, timeLimit: "delivered" },limit:10,offset: page*10,order:[["createdAt","DESC"]]});
-    if (answer.length===0) return res.status(404).json({ error: "non ci sono risposte." });
-    return res.json(answer);
+    const found = await Answer.findAll({attributes: ['id','text','answerOf'],
+      where:{ answerOf: missionId, timeLimit: "delivered" },limit:10,offset: page*10,order:[["createdAt","DESC"]]});/////
+    if (found.length===0) return res.status(404).json({ error: "non ci sono risposte." });
+    let answers =[];
+    found.forEach((elem)=>{answers.push({
+      text: elem.text,
+      imageUrl: `/AreaPersonale/missioniCreate/${elem.answerOf}/${elem.id}/image`,
+    });})
+    return res.json(answers);
   } catch (err) {
     next(err);
   }
@@ -940,7 +976,7 @@ app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => 
   try{
     const pagestr=req.query?.page !== undefined ? req.query.page : 0;
     let page = parseInt(pagestr, 10);
-        if(!Number.isInteger(page) || page < 0){page=0;}
+    if(!Number.isInteger(page) || page < 0){page=0;}
     const answer = await Mission.findAll({where:{creator:req.user.id},limit:10,offset: page*10,order:[["createdAt","DESC"]] });
     if (answer.length===0) {
       return res.status(404).json({ error: "nessuna missione creata." });
@@ -955,7 +991,7 @@ app.get("/AreaPersonale/missioniCreate", requireAuth, async (req, res, next) => 
 // (e quindi si ha già fatto tutte le operazioni su questa route per la missione) e che la missione non sia scaduta 
 app.get("/AreaPersonale/missioniAccettate", requireAuth, async (req, res, next) => {
   try{
-    const page = parseInt(req.query?.page, 10);
+    let page = parseInt(req.query?.page, 10);
     if(!Number.isInteger(page) || page < 0){page=0;}
     const userinfo=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
     if (!userinfo) {return res.status(404).json({ error: "utente inesistente." });}
@@ -1006,13 +1042,14 @@ app.delete("/AreaPersonale/missioniAccettate/abandon",requireAuth, async (req, r
     if (!Number.isInteger(missionId)) return res.status(400).json({ error: "missionId non valido." });
     const usr=await User.findByPk(req.user.id,{attributes:["id","accepted"]});
     const found=usr.accepted.filter((elem)=> elem.missionId==missionId);
+    if (found.length === 0) return res.status(404).json({ error: "missione non accettata." });
     if(found[0].status === "pending"){return res.status(400).json({ error: "risposta già mandata." })}
     const result= await abandon(req.user.id,missionId,"failed");
 
     const mission =await Mission.findByPk(missionId,{attributes:["id","title"]});
     if (!mission) return res.status(404).json({ error: "missione non trovata." });
     if(!result.error){await sendNotifToDB(req.user.id,`missione:"${mission.title}" abbandonata`,-1);}
-    return res.json(result);
+    return res.status(200).json(result);
   }catch(err){
     next(err);
   }
@@ -1076,7 +1113,7 @@ app.get("/AreaPersonale/getMission", requireAuth, async (req, res, next) => {
 app.get("/AreaPersonale/getInfo", requireAuth, async (req, res, next) => {
    try {
     const found=await User.findByPk(req.user.id,{attributes: {exclude: ['role','passwordHash','createdAt','updatedAt']}});
-    if (!found) return res.status(404).json({ error: "utente non trovato." });
+    if (!found) return res.status(500).json({ error: "utente non trovato." });
     return res.status(200).json(found);
   } catch (err) {
     next(err);
@@ -1085,6 +1122,9 @@ app.get("/AreaPersonale/getInfo", requireAuth, async (req, res, next) => {
 
 // ---------- Gestione errori ----------
 app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "File troppo grande (max 10 MB)." : "Upload non valido." });
+  }
   if (err instanceof ValidationError){return res.status(400).json({ error: err.message });}
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ error: "JSON non valido." });

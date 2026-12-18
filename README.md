@@ -12,9 +12,8 @@ Il server espone un'API REST in JSON, con autenticazione tramite sessioni lato s
 4. [Avvio e arresto](#avvio-e-arresto)
 5. [Dati dimostrativi e credenziali di test](#dati-dimostrativi-e-credenziali-di-test)
 6. [Funzionalità principali](#funzionalità-principali)
-7. [API principali](#api-principali)
-8. [Tecnologie](#tecnologie)
-9. [Note e limiti noti](#note-e-limiti-noti)
+7. [Tecnologie](#tecnologie)
+8. [Note e limiti noti](#note-e-limiti-noti)
 
 
 ## Prerequisiti
@@ -261,43 +260,6 @@ Per vedere il risultato accedi come `giulia` e leggi le sue notifiche con la ste
 **Amministrazione**
 - Ruoli `user` e `admin`, verificati nel backend a ogni richiesta.
 - L'amministratore può eliminare missioni, risposte e utenti e inviare notifiche agli utenti.
-
-## API principali
-
-Tutte le rotte accettano e restituiscono JSON, tranne l'invio della risposta (`multipart/form-data`). Le rotte con accesso "Login" richiedono il cookie di sessione `sid`, impostato da `/register` e `/login`.
-/AreaPersonale/getInfo
-| Metodo | Percorso | Accesso | Descrizione |
-| POST   | `/register`                                      | Pubblico | Registra un utente e avvia la sessione                           |
-| POST   | `/login`                                         | Pubblico | Accesso con username e password                                  |
-| GET    | `/search?wantedCat=&page=`                       | Pubblico | Missioni di tutti gli utenti; `-1` per tutte le categorie        |
-| POST   | `/logout`                                        | Login    | Termina la sessione                                              |
-| GET    | `/Welcome`                                       | Login    | Dati dell'utente corrente /////                                  |
-| GET    | `/Missioni/search?wantedCat=&page=`              | Login    | Missioni di altri utenti; `-1` per tutte le categorie            |
-| POST   | `/Missions/createNew`                            | Login    | Crea una missione                                                |
-| PUT    | `/Missioni/accept`                               | Login    | Accetta una missione (`missionId`, `userword`)                   |
-| DELETE | `/AreaPersonale/missioniAccettate/abandon`       | Login    | Abbandona una missione accettata                                 |
-| GET    | `/AreaPersonale/missioniAccettate?page=`         | Login    | Missioni accettate e relativi stati                              |
-| GET    | `/AreaPersonale/missioniCreate?page=`            | Login    | Missioni create dall'utente                                      |
-| GET    | `/AreaPersonale/missioniCreate/:missionId?page=` | Login    | Risposte ricevute per una propria missione                       |
-| GET    | `/AreaPersonale/getMission?missionId=&answer=`   | Login    | Dettaglio di una missione, può restituire la risposta associata  |
-| GET    | `/AreaPersonale/getInfo`                         | Login    | Informazioni personali dell'utente                               |
-| DELETE | `/AreaPersonale/deleteMission?missionId=`        | Login    | Cancella la missione con l'id dato                               |
-| PUT    | `/AreaPersonale/modifyMission`                   | Login    | Modifica le informazioni di una propria missione                 |
-| POST   | `/AreaPersonale/sendAnswer/:missionId`           | Login    | Invia una risposta (campi `image` e `text`)                      |
-| PUT    | `/AreaPersonale/missioniCreate/:answerId/accept` | Login    | Approva una risposta e assegna i punti                           |
-| PUT    | `/AreaPersonale/missioniCreate/:answerId/reject` | Login    | Rifiuta una risposta                                             |
-| PUT    | `/AreaPersonale/changeInfo`                      | Login    | Modifica i dati del proprio profilo                              |
-| GET    | `/AreaPersonale/getNotif?page=`                  | Login    | 50 notifiche con paginazione                                     |
-| DELETE | `/AreaPersonale/deleteNotif?notifId=`            | Login    | Elimina una notifica                                             |
-| DELETE | `/Admin/deleteMission?missionId=`                | Admin    | Elimina una missione                                             |
-| DELETE | `/Admin/deleteAnswer?answerId=`                  | Admin    | Elimina una risposta                                             |
-| DELETE | `/Admin/deleteUser?userId=`                      | Admin    | Elimina un utente                                                |
-| GET    | `/Admin/getMissions?title=&page=`                | Admin    | Ritorna una lista di missioni o una missione dato un titolo      |
-| GET    | `/Admin/getAnswers?missionId=&page=`             | Admin    | Ritorna una lista di risposte o una risposta dato id di missione |
-| GET    | `/Admin/getUsers?user=&page=`                    | Admin    | Ritorna una lista di utenti o un utente dato un username         |
-| POST   | `/Admin/notifyUser`                              | Admin    | Invia una notifica (`userId`, `message`)                         |
-
-**Codici di risposta più comuni:** `200` e `201` successo, `400` dati non validi, `401` non autenticato, `403` permesso negato, `404` risorsa non trovata, `409` duplicato, `413` richiesta troppo grande, `429` troppi tentativi, `500` errore interno.
 
 ## Tecnologie
 
